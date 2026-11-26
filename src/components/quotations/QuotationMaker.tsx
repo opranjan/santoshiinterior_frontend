@@ -54,11 +54,15 @@ type MakerItem = {
   parentId?: string;
   catalogId?: string;
   catalogItemId?: string;
+  collectionId?: string;
+  collectionName?: string;
+  collectionCoverImage?: string;
   model?: string;
   warranty?: string;
   sku?: string;
   priceType?: string;
   descriptionItems?: MakerAddItemResult["descriptionItems"];
+  isCatalogPackage?: boolean;
 };
 
 type ColumnKey =
@@ -126,6 +130,9 @@ function makerItemToResult(item: MakerItem): MakerAddItemResult {
     code: item.code,
     catalogId: item.catalogId || "",
     catalogName: item.category || "",
+    collectionId: item.collectionId,
+    collectionName: item.collectionName,
+    collectionCoverImage: item.collectionCoverImage,
     catalogItemId: item.catalogItemId,
     name: item.name,
     description: item.description,
@@ -137,6 +144,7 @@ function makerItemToResult(item: MakerItem): MakerAddItemResult {
     unitPrice: item.unitPrice,
     uom: item.uom,
     qty: item.qty,
+    isCatalogPackage: item.isCatalogPackage,
     imageUrl: item.imageUrl,
     descriptionItems: item.descriptionItems,
     margin: 0,
@@ -407,6 +415,16 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                 descriptionItems: Array.isArray(snap.descriptionItems)
                   ? (snap.descriptionItems as MakerItem["descriptionItems"])
                   : undefined,
+                collectionId: snap.collectionId
+                  ? String(snap.collectionId)
+                  : undefined,
+                collectionName: snap.collectionName
+                  ? String(snap.collectionName)
+                  : undefined,
+                collectionCoverImage: snap.collectionCoverImage
+                  ? String(snap.collectionCoverImage)
+                  : undefined,
+                isCatalogPackage: Boolean(snap.isCatalogPackage),
               } satisfies MakerItem;
             }
           )
@@ -651,11 +669,15 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         imageUrl: row.imageUrl || "",
         catalogId: row.catalogId,
         catalogItemId: row.catalogItemId,
+        collectionId: row.collectionId,
+        collectionName: row.collectionName,
+        collectionCoverImage: row.collectionCoverImage,
         model: row.model,
         warranty: row.warranty,
         sku: row.sku,
         priceType: row.priceType,
         descriptionItems: row.descriptionItems,
+        isCatalogPackage: row.isCatalogPackage,
       });
       flash("Item updated");
       setEditingItemId(null);
@@ -680,11 +702,15 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         imageUrl: itemRow.imageUrl,
         catalogId: itemRow.catalogId,
         catalogItemId: itemRow.catalogItemId,
+        collectionId: itemRow.collectionId,
+        collectionName: itemRow.collectionName,
+        collectionCoverImage: itemRow.collectionCoverImage,
         model: itemRow.model,
         warranty: itemRow.warranty,
         sku: itemRow.sku,
         priceType: itemRow.priceType,
         descriptionItems: itemRow.descriptionItems,
+        isCatalogPackage: itemRow.isCatalogPackage,
       });
       itemRow.subItems.forEach((sub, i) => {
         next.push({
@@ -701,6 +727,10 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
           imageUrl: sub.imageUrl,
           catalogId: sub.catalogId || itemRow.catalogId,
           catalogItemId: sub.catalogItemId,
+          collectionId: sub.collectionId || itemRow.collectionId,
+          collectionName: sub.collectionName || itemRow.collectionName,
+          collectionCoverImage:
+            sub.collectionCoverImage || itemRow.collectionCoverImage,
           model: sub.model,
           warranty: sub.warranty,
           sku: sub.sku,
@@ -714,12 +744,15 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
     setSearch("");
     setAreaFilter("");
     setCategoryFilter("");
+    const nestedCount = list[0]?.descriptionItems?.length || 0;
     flash(
-      list.length > 1
-        ? `Added ${list.length} items`
-        : list[0]?.subItems.length
-          ? `Added item with ${list[0].subItems.length} subitem${list[0].subItems.length > 1 ? "s" : ""}`
-          : "Item added"
+      list[0]?.isCatalogPackage && nestedCount
+        ? `Added catalog with ${nestedCount} item${nestedCount === 1 ? "" : "s"}`
+        : list.length > 1
+          ? `Added ${list.length} items`
+          : list[0]?.subItems.length
+            ? `Added item with ${list[0].subItems.length} subitem${list[0].subItems.length > 1 ? "s" : ""}`
+            : "Item added"
     );
   };
 
@@ -873,6 +906,10 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
             sku: i.sku || i.code,
             priceType: i.priceType,
             descriptionItems: i.descriptionItems || [],
+            collectionId: i.collectionId || null,
+            collectionName: i.collectionName || null,
+            collectionCoverImage: i.collectionCoverImage || null,
+            isCatalogPackage: Boolean(i.isCatalogPackage),
           },
           sortOrder: index,
         })),
@@ -1889,6 +1926,13 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                   uom: i.uom,
                   unitPrice: i.unitPrice,
                   imageUrl: i.imageUrl,
+                  model: i.model,
+                  catalogId: i.catalogId,
+                  collectionId: i.collectionId,
+                  collectionName: i.collectionName,
+                  collectionCoverImage: i.collectionCoverImage,
+                  descriptionItems: i.descriptionItems,
+                  isCatalogPackage: i.isCatalogPackage,
                 }))}
                 itemsTotal={analysis.finalPrice}
                 blocks={layoutBlocks}

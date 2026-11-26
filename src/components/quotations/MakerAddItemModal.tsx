@@ -6,6 +6,7 @@ import { quotationCatalogsApi } from "@/services/crmApi";
 import { designAssetUrl } from "@/lib/designAssets";
 import {
   normalizeCatalogSettings,
+  type CatalogCollectionRecord,
   type CatalogItem,
   type CatalogRecord,
   type CategoryRecord,
@@ -82,6 +83,9 @@ export type MakerAddItemResult = {
   code: string;
   catalogId: string;
   catalogName: string;
+  collectionId?: string;
+  collectionName?: string;
+  collectionCoverImage?: string;
   /** Live catalog item reference — quotations store this + a pricing/description snapshot */
   catalogItemId?: string;
   name: string;
@@ -96,6 +100,8 @@ export type MakerAddItemResult = {
   qty: number;
   imageUrl?: string;
   descriptionItems?: CatalogItem["descriptionItems"];
+  /** True when this line is a catalog package (nested items in descriptionItems). */
+  isCatalogPackage?: boolean;
   margin: number;
   marginUnit: "%" | "INR";
   discount: number;
@@ -110,6 +116,7 @@ type Draft = {
   category: string;
   subCategory: string;
   code: string;
+  collectionId: string;
   catalogId: string;
   catalogItemId: string;
   name: string;
@@ -138,12 +145,13 @@ type QuickAddKind = "category" | "subCategory" | "uom";
 
 type QuickAddTarget = "main" | "sub";
 
-function blankDraft(catalogId = ""): Draft {
+function blankDraft(catalogId = "", collectionId = ""): Draft {
   return {
     area: "All Area",
     category: "",
     subCategory: "",
     code: "",
+    collectionId,
     catalogId,
     catalogItemId: "",
     name: "",
@@ -167,12 +175,17 @@ function blankDraft(catalogId = ""): Draft {
   };
 }
 
-function draftFromResult(item: MakerAddItemResult, catalogId = ""): Draft {
+function draftFromResult(
+  item: MakerAddItemResult,
+  catalogId = "",
+  collectionId = ""
+): Draft {
   return {
     area: item.area || "All Area",
     category: item.category || "",
     subCategory: item.subCategory || "",
     code: item.code || "",
+    collectionId,
     catalogId: item.catalogId || catalogId,
     catalogItemId: item.catalogItemId || "",
     name: item.name || "",
@@ -194,6 +207,44 @@ function draftFromResult(item: MakerAddItemResult, catalogId = ""): Draft {
     tax: item.tax || "",
     hsn: item.hsn || "",
   };
+}
+
+function catalogsInCollection(
+  catalogs: CatalogRecord[],
+  collectionId: string
+): CatalogRecord[] {
+  if (!collectionId) {
+    return catalogs.filter((c) => !String(c.collectionId || "").trim());
+  }
+  return catalogs.filter(
+    (c) => String(c.collectionId || "") === collectionId
+  );
+}
+
+function resolveInitialSelection(
+  catalogs: CatalogRecord[],
+  collections: CatalogCollectionRecord[],
+  preferredCatalogId = ""
+) {
+  const preferred = preferredCatalogId
+    ? catalogs.find((c) => c.id === preferredCatalogId)
+    : undefined;
+  const collectionId =
+    String(preferred?.collectionId || "").trim() ||
+    collections[0]?.id ||
+    (catalogs.some((c) => !String(c.collectionId || "").trim())
+      ? ""
+      : catalogs[0]?.collectionId || "") ||
+    "";
+  const inCollection = catalogsInCollection(catalogs, collectionId);
+  const catalogId =
+    preferred &&
+    (collectionId
+      ? String(preferred.collectionId || "") === collectionId
+      : !String(preferred.collectionId || "").trim())
+      ? preferred.id
+      : inCollection[0]?.id || catalogs[0]?.id || "";
+  return { collectionId, catalogId };
 }
 
 function PlusMini({ onClick, label }: { onClick: () => void; label: string }) {
@@ -677,12 +728,20 @@ function lineAmount(d: Draft) {
 function toResult(
   d: Draft,
   catalogs: CatalogRecord[],
+  collections: CatalogCollectionRecord[] = [],
   subItems: MakerAddItemResult[] = []
 ): MakerAddItemResult {
   const cat = catalogs.find((c) => c.id === d.catalogId);
+  const col =
+    collections.find((c) => c.id === d.collectionId) ||
+    collections.find((c) => c.id === String(cat?.collectionId || ""));
   // Catalogs no longer require category/subcategory — fall back to catalog name
   const category =
     d.category.trim() || String(cat?.name || cat?.category || "").trim();
+  const collectionId =
+    d.collectionId ||
+    String(cat?.collectionId || "").trim() ||
+    undefined;
   return {
     area: d.area === "All Area" ? "" : d.area,
     category,
@@ -690,6 +749,12 @@ function toResult(
     code: d.code.trim(),
     catalogId: d.catalogId,
     catalogName: cat?.name || "",
+    collectionId,
+    collectionName:
+      col?.name ||
+      String(cat?.collectionName || "").trim() ||
+      undefined,
+    collectionCoverImage: col?.coverImage || undefined,
     catalogItemId: d.catalogItemId || undefined,
     name: d.name.trim(),
     description: d.description.trim(),
@@ -701,7 +766,7 @@ function toResult(
     unitPrice: Number(d.price) || 0,
     uom: d.uom.trim() || "Nos",
     qty: Number(d.qty) || 1,
-    imageUrl: d.imageUrl || undefined,
+    imageUrl: d.imageUrl || cat?.coverImage || undefined,
     descriptionItems: d.descriptionItems,
     margin: Number(d.margin) || 0,
     marginUnit: d.marginUnit,
@@ -710,6 +775,68 @@ function toResult(
     tax: d.tax,
     hsn: d.hsn.trim(),
     subItems,
+  };
+}
+
+/** Bundle selected catalog items into one catalog package row (PDF-editor style). */
+function catalogPackageFromPicks(
+  draft: Draft,
+  picked: CatalogItem[],
+  catalogs: CatalogRecord[],
+  collections: CatalogCollectionRecord[]
+): MakerAddItemResult {
+  const cat = catalogs.find((c) => c.id === draft.catalogId);
+  const col =
+    collections.find((c) => c.id === draft.collectionId) ||
+    collections.find((c) => c.id === String(cat?.collectionId || ""));
+  const nested = picked.map((item, idx) => {
+    const body =
+      cleanCatalogText(item.description) ||
+      cleanCatalogText(item.specification) ||
+      String(item.name || "").trim();
+    return {
+      id: String(item.id || `pick-${idx}`),
+      name: String(item.name || "").trim() || `Item ${idx + 1}`,
+      description: body || String(item.name || "").trim(),
+      imageUrl: item.imageUrl || item.image || undefined,
+      price: Number(item.price) || 0,
+      warranty: String(item.warranty || "").trim() || undefined,
+    };
+  });
+  const total = nested.reduce((sum, row) => sum + (Number(row.price) || 0), 0);
+  const catalogName = String(cat?.name || "Catalog").trim();
+  const collectionId =
+    draft.collectionId || String(cat?.collectionId || "").trim() || undefined;
+  return {
+    area: draft.area === "All Area" ? "" : draft.area,
+    category: catalogName,
+    subCategory: "",
+    code: String(cat?.code || "").trim(),
+    catalogId: draft.catalogId,
+    catalogName,
+    collectionId,
+    collectionName:
+      col?.name || String(cat?.collectionName || "").trim() || undefined,
+    collectionCoverImage: col?.coverImage || undefined,
+    name: catalogName,
+    description: nested
+      .map((row, idx) => `${idx + 1}) ${row.name}`)
+      .join("\n"),
+    specification: "",
+    model: String(cat?.model || draft.model || "").trim() || undefined,
+    unitPrice: total,
+    uom: "LOT",
+    qty: 1,
+    imageUrl: cat?.coverImage || col?.coverImage || undefined,
+    descriptionItems: nested,
+    isCatalogPackage: true,
+    margin: 0,
+    marginUnit: "%",
+    discount: 0,
+    discountUnit: "%",
+    tax: "",
+    hsn: "",
+    subItems: [],
   };
 }
 
@@ -775,6 +902,7 @@ type FormProps = {
   submitLabel: string;
   draft: Draft;
   setDraft: React.Dispatch<React.SetStateAction<Draft>>;
+  collections: CatalogCollectionRecord[];
   catalogs: CatalogRecord[];
   categories: CategoryRecord[];
   uoms: UomRecord[];
@@ -795,6 +923,7 @@ type FormProps = {
   onQuickAddUom: () => void;
   onPickCatalogItem: () => void;
   onCatalogChange?: (catalogId: string) => void;
+  onCollectionChange?: (collectionId: string) => void;
   pickedIds: string[];
   onTogglePicked: (item: CatalogItem) => void;
   onRemovePicked: (id: string) => void;
@@ -806,6 +935,7 @@ function ItemFormBody({
   submitLabel,
   draft,
   setDraft,
+  collections,
   catalogs,
   categories,
   uoms,
@@ -824,13 +954,21 @@ function ItemFormBody({
   onQuickAddUom,
   onPickCatalogItem,
   onCatalogChange,
+  onCollectionChange,
   pickedIds,
   onTogglePicked,
   onRemovePicked,
   onClearPicked,
 }: FormProps) {
+  const filteredCatalogs = useMemo(
+    () => catalogsInCollection(catalogs, draft.collectionId),
+    [catalogs, draft.collectionId]
+  );
   const catalogItems = itemsForCatalog(catalogs, draft.catalogId);
   const selectedCatalog = catalogs.find((c) => c.id === draft.catalogId);
+  const hasUnassigned = catalogs.some(
+    (c) => !String(c.collectionId || "").trim()
+  );
   const [itemSearch, setItemSearch] = useState("");
 
   const missingName = !draft.name.trim();
@@ -974,63 +1112,111 @@ function ItemFormBody({
 
           <div className="min-w-0 flex-1 space-y-3.5">
             {showCatalogRow ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <Label>
-                    Area<span className="text-[#b89a6a]">*</span>
-                  </Label>
-                  <select
-                    value={draft.area}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, area: e.target.value }))
-                    }
-                    className={fieldClass}
-                  >
-                    {areas.map((a) => (
-                      <option key={a} value={a}>
-                        {a}
-                      </option>
-                    ))}
-                  </select>
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <Label>
+                      Collection<span className="text-[#b89a6a]">*</span>
+                    </Label>
+                    <select
+                      value={draft.collectionId}
+                      onChange={(e) => {
+                        const collectionId = e.target.value;
+                        setItemSearch("");
+                        const nextCatalogs = catalogsInCollection(
+                          catalogs,
+                          collectionId
+                        );
+                        const nextCatalogId = nextCatalogs[0]?.id || "";
+                        setDraft((d) => ({
+                          ...blankDraft(nextCatalogId, collectionId),
+                          area: d.area,
+                          qty: d.qty || "1",
+                        }));
+                        onCollectionChange?.(collectionId);
+                        if (nextCatalogId) onCatalogChange?.(nextCatalogId);
+                      }}
+                      className={fieldClass}
+                    >
+                      {collections.length === 0 && !hasUnassigned ? (
+                        <option value="">No collections</option>
+                      ) : null}
+                      {collections.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                      {hasUnassigned ? (
+                        <option value="">Unassigned</option>
+                      ) : null}
+                    </select>
+                  </div>
+                  <div>
+                    <Label>
+                      Catalog<span className="text-[#b89a6a]">*</span>
+                    </Label>
+                    <select
+                      value={draft.catalogId}
+                      onChange={(e) => {
+                        const catalogId = e.target.value;
+                        setItemSearch("");
+                        setDraft((d) => ({
+                          ...d,
+                          catalogId,
+                          catalogItemId: "",
+                          name: "",
+                          price: "",
+                          uom: "",
+                          category: "",
+                          subCategory: "",
+                          code: "",
+                          sku: "",
+                          model: "",
+                          warranty: "",
+                          priceType: "FIXED",
+                          description: "",
+                          specification: "",
+                          descriptionItems: [],
+                        }));
+                        onCatalogChange?.(catalogId);
+                      }}
+                      className={fieldClass}
+                      disabled={!filteredCatalogs.length}
+                    >
+                      {!filteredCatalogs.length ? (
+                        <option value="">No catalogs in collection</option>
+                      ) : (
+                        filteredCatalogs.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                            {c.model ? ` · ${c.model}` : ""}
+                          </option>
+                        ))
+                      )}
+                    </select>
+                  </div>
+                  <div>
+                    <Label>
+                      Area<span className="text-[#b89a6a]">*</span>
+                    </Label>
+                    <select
+                      value={draft.area}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, area: e.target.value }))
+                      }
+                      className={fieldClass}
+                    >
+                      {areas.map((a) => (
+                        <option key={a} value={a}>
+                          {a}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-                <div>
-                  <Label>Catalog</Label>
-                  <select
-                    value={draft.catalogId}
-                    onChange={(e) => {
-                      const catalogId = e.target.value;
-                      setItemSearch("");
-                      setDraft((d) => ({
-                        ...d,
-                        catalogId,
-                        catalogItemId: "",
-                        name: "",
-                        price: "",
-                        uom: "",
-                        category: "",
-                        subCategory: "",
-                        code: "",
-                        sku: "",
-                        model: "",
-                        warranty: "",
-                        priceType: "FIXED",
-                        description: "",
-                        specification: "",
-                        descriptionItems: [],
-                      }));
-                      onCatalogChange?.(catalogId);
-                    }}
-                    className={fieldClass}
-                  >
-                    <option value="">Select catalog</option>
-                    {catalogs.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name}
-                        {c.model ? ` · ${c.model}` : ""}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <p className="text-[11px] text-[#8a7b68]">
+                  Choose collection → catalog → pick item(s) below
+                </p>
               </div>
             ) : null}
 
@@ -1053,18 +1239,21 @@ function ItemFormBody({
                 No items in this catalog yet. Add them in Settings → Quotation
                 Catalogs, or enter a custom item below.
               </p>
+            ) : draft.collectionId || collections.length > 0 ? (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+                Select a catalog in this collection to browse items.
+              </p>
             ) : null}
 
             {hasPicks ? (
               <div className="rounded-xl border border-[#eadfcf] bg-[#f7f3ec] px-3.5 py-3 text-[12px] leading-relaxed text-[#5c5348]">
                 <p className="font-semibold text-[#2c241c]">
-                  Ready to add {pickedIds.length} catalog item
-                  {pickedIds.length === 1 ? "" : "s"}
+                  Ready to add 1 catalog package · {pickedIds.length} item
+                  {pickedIds.length === 1 ? "" : "s"} nested
                 </p>
                 <p className="mt-0.5">
-                  Each selected item keeps its own image, description,{" "}
-                  <span className="font-semibold">warranty</span>, UOM and price
-                  from the catalog. Click Add below.
+                  Items are grouped under this catalog on the estimate (like the
+                  Catalog PDF Editor), with collection banner, model and total.
                 </p>
               </div>
             ) : null}
@@ -1417,8 +1606,10 @@ function ItemFormBody({
               : "cursor-not-allowed bg-slate-400"
           }`}
         >
-          {hasPicks && pickedIds.length > 1
-            ? `Add ${pickedIds.length} items`
+          {hasPicks
+            ? `Add catalog (${pickedIds.length} item${
+                pickedIds.length === 1 ? "" : "s"
+              })`
             : submitLabel}
         </button>
       </div>
@@ -1447,6 +1638,9 @@ export default function MakerAddItemModal({
 }: Props) {
   const [settings, setSettings] = useState<QuotationCatalogSettings | null>(
     null
+  );
+  const [collections, setCollections] = useState<CatalogCollectionRecord[]>(
+    []
   );
   const [catalogs, setCatalogs] = useState<CatalogRecord[]>([]);
   const [categories, setCategories] = useState<CategoryRecord[]>([]);
@@ -1520,14 +1714,22 @@ export default function MakerAddItemModal({
           useDefaults: false,
         });
         setSettings(normalized);
+        const cols = normalized.collections || [];
+        setCollections(cols);
         setCatalogs(normalized.catalogs);
         setCategories(normalized.categories);
         setUoms(normalized.uoms);
-        const firstId = normalized.catalogs[0]?.id || "";
+        const preferredCatalogId =
+          initialItem?.catalogId || normalized.catalogs[0]?.id || "";
+        const { collectionId, catalogId } = resolveInitialSelection(
+          normalized.catalogs,
+          cols,
+          preferredCatalogId
+        );
         setDraft(
           initialItem
-            ? draftFromResult(initialItem, firstId)
-            : blankDraft(firstId)
+            ? draftFromResult(initialItem, catalogId, collectionId)
+            : blankDraft(catalogId, collectionId)
         );
         setSubItems([]);
         setShowSettings(false);
@@ -1536,18 +1738,27 @@ export default function MakerAddItemModal({
         setQuickAdd(null);
         setPickerTarget(null);
         setPickedIds([]);
-        if (firstId) void loadCatalogItems(firstId, normalized.catalogs);
+        if (catalogId) void loadCatalogItems(catalogId, normalized.catalogs);
       } catch {
         if (!cancelled) {
           const normalized = normalizeCatalogSettings(null);
           setSettings(normalized);
+          const cols = normalized.collections || [];
+          setCollections(cols);
           setCatalogs(normalized.catalogs);
           setCategories(normalized.categories);
           setUoms(normalized.uoms);
+          const preferredCatalogId =
+            initialItem?.catalogId || normalized.catalogs[0]?.id || "";
+          const { collectionId, catalogId } = resolveInitialSelection(
+            normalized.catalogs,
+            cols,
+            preferredCatalogId
+          );
           setDraft(
             initialItem
-              ? draftFromResult(initialItem, normalized.catalogs[0]?.id || "")
-              : blankDraft(normalized.catalogs[0]?.id || "")
+              ? draftFromResult(initialItem, catalogId, collectionId)
+              : blankDraft(catalogId, collectionId)
           );
         }
       }
@@ -1707,6 +1918,7 @@ export default function MakerAddItemModal({
   if (!open) return null;
 
   const formShared = {
+    collections,
     catalogs,
     categories,
     uoms,
@@ -1726,7 +1938,7 @@ export default function MakerAddItemModal({
         subItems={subItems}
         onAddSubitem={() => {
           setShowSettings(true);
-          setSubDraft(blankDraft(draft.catalogId));
+          setSubDraft(blankDraft(draft.catalogId, draft.collectionId));
           setSubShowSettings(false);
           setSubNotice("");
           setSubOpen(true);
@@ -1741,12 +1953,17 @@ export default function MakerAddItemModal({
         onQuickAddSubCategory={() => openQuick("subCategory", "main")}
         onQuickAddUom={() => openQuick("uom", "main")}
         onPickCatalogItem={() => setPickerTarget("main")}
+        onCollectionChange={() => {
+          setPickedIds([]);
+        }}
         onCatalogChange={(id) => {
           setPickedIds([]);
           const cat = catalogs.find((c) => c.id === id);
           setDraft((d) => ({
             ...d,
             model: String(cat?.model || ""),
+            collectionId:
+              String(cat?.collectionId || "").trim() || d.collectionId,
           }));
           void loadCatalogItems(id);
         }}
@@ -1768,29 +1985,19 @@ export default function MakerAddItemModal({
         onClearPicked={() => setPickedIds([])}
         onSubmit={() => {
           const catalogItems = itemsForCatalog(catalogs, draft.catalogId);
-          const catModel = catalogs.find((c) => c.id === draft.catalogId)?.model;
           const picked = initialItem
             ? []
             : pickedIds
                 .map((id) => catalogItems.find((it) => it.id === id))
                 .filter((it): it is CatalogItem => Boolean(it));
           if (picked.length) {
+            // One catalog package row with nested items (same as Catalog PDF Editor)
             onAdd(
-              picked.map((item) =>
-                toResult(
-                  applyCatalogItem(
-                    item,
-                    {
-                      ...blankDraft(draft.catalogId),
-                      area: draft.area,
-                      qty: "1",
-                      model: String(catModel || ""),
-                    },
-                    categories,
-                    catModel
-                  ),
-                  catalogs
-                )
+              catalogPackageFromPicks(
+                draft,
+                picked,
+                catalogs,
+                collections
               )
             );
           } else {
@@ -1798,7 +2005,8 @@ export default function MakerAddItemModal({
               toResult(
                 draft,
                 catalogs,
-                subItems.map((s) => toResult(s, catalogs))
+                collections,
+                subItems.map((s) => toResult(s, catalogs, collections))
               )
             );
           }
@@ -1835,7 +2043,17 @@ export default function MakerAddItemModal({
             onQuickAddSubCategory={() => openQuick("subCategory", "sub")}
             onQuickAddUom={() => openQuick("uom", "sub")}
             onPickCatalogItem={() => setPickerTarget("sub")}
-            onCatalogChange={(id) => void loadCatalogItems(id)}
+            onCollectionChange={() => undefined}
+            onCatalogChange={(id) => {
+              const cat = catalogs.find((c) => c.id === id);
+              setSubDraft((d) => ({
+                ...d,
+                model: String(cat?.model || ""),
+                collectionId:
+                  String(cat?.collectionId || "").trim() || d.collectionId,
+              }));
+              void loadCatalogItems(id);
+            }}
             pickedIds={[]}
             onTogglePicked={(item) => {
               const catModel = catalogs.find(

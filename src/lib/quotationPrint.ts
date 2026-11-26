@@ -25,10 +25,34 @@ const PRINT_STYLES = `
     font-family: Outfit, system-ui, sans-serif;
     min-height: 0 !important;
     box-shadow: none !important;
+    display: block !important;
+  }
+  /* Bank + terms + thank-you footer stay together on the last page */
+  .quotation-closing-block {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    break-before: auto;
+    page-break-before: auto;
+  }
+  .quotation-closing-block > * {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    margin-bottom: 10px !important;
+  }
+  .quotation-closing-block > *:last-child {
+    margin-bottom: 0 !important;
+  }
+  .quotation-closing-block .quotation-bank-details,
+  .quotation-closing-block .quotation-terms {
+    margin: 0 0 10px 0 !important;
   }
   /* End-of-document thank-you footer */
   .quotation-doc-footer {
-    margin-top: 22px !important;
+    margin-top: auto !important;
     padding-top: 12px !important;
     border-top: 2px solid #171717 !important;
     text-align: center !important;
@@ -56,6 +80,15 @@ const PRINT_STYLES = `
     text-transform: uppercase !important;
     color: #737373 !important;
     margin-top: 6px !important;
+  }
+  .quotation-doc-footer .quotation-system-generated,
+  .quotation-doc-footer p:nth-child(4) {
+    margin-top: 8px !important;
+    font-size: 9px !important;
+    font-style: italic !important;
+    letter-spacing: 0.04em !important;
+    text-transform: none !important;
+    color: #a3a3a3 !important;
   }
   /* Repeating strip on every printed page */
   .quotation-print-page-footer {
@@ -90,17 +123,238 @@ const PRINT_STYLES = `
   .maker-logo-dupe {
     display: none !important;
   }
-  .quotation-items-table img,
-  .quotation-item-image {
-    width: 96px !important;
-    height: 96px !important;
-    max-width: 96px !important;
-    max-height: 96px !important;
-    object-fit: contain !important;
-    margin: 0 auto !important;
+  .quotation-collection-block {
+    display: block !important;
+    margin: 0 0 8px 0 !important;
+    padding: 0 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  .quotation-collection-banner {
+    position: relative !important;
+    display: block !important;
+    width: 100% !important;
+    height: 20mm !important;
+    min-height: 20mm !important;
+    max-height: 20mm !important;
+    overflow: hidden !important;
+    border: 1px solid #171717 !important;
+    background: #000 !important;
+    padding: 3.5mm 5mm !important;
+    box-sizing: border-box !important;
+    margin: 0 0 2mm 0 !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .quotation-collection-banner-hero,
+  .quotation-collection-banner-fallback,
+  .quotation-collection-banner-shade {
+    display: none !important;
+  }
+  .quotation-collection-banner-copy {
+    position: relative !important;
+    display: block !important;
+    width: auto !important;
+    max-width: 80% !important;
+    height: auto !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .quotation-collection-banner-title {
+    display: block !important;
+    margin: 0 0 1mm 0 !important;
+    padding: 0 !important;
+    color: #fff !important;
+    font-size: 15pt !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.08em !important;
+    line-height: 1.05 !important;
+    text-transform: uppercase !important;
+  }
+  .quotation-collection-banner-subtitle {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    color: #c4a574 !important;
+    font-size: 7pt !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.18em !important;
+    line-height: 1.2 !important;
+    text-transform: uppercase !important;
+  }
+  .quotation-collection-table {
+    margin: 0 !important;
+    border-collapse: collapse !important;
+    width: 100% !important;
+  }
+  .quotation-collection-table thead th {
+    padding: 2mm 2mm !important;
+    vertical-align: middle !important;
+  }
+  .quotation-collection-table tbody td {
+    padding: 2mm !important;
+    vertical-align: middle !important;
   }
   .quotation-items-table td {
     vertical-align: middle !important;
+  }
+  .quotation-desc-cell {
+    padding: 2mm !important;
+    vertical-align: top !important;
+  }
+  .quotation-catalog-desc {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .quotation-catalog-head {
+    display: block !important;
+    margin: 0 0 1.5mm 0 !important;
+    padding: 0 !important;
+  }
+  .quotation-catalog-name {
+    display: block !important;
+    font-size: 9.5pt !important;
+    font-weight: 700 !important;
+    color: #171717 !important;
+    line-height: 1.2 !important;
+    margin: 0 0 0.6mm 0 !important;
+    padding: 0 !important;
+  }
+  .quotation-catalog-model {
+    display: block !important;
+    font-size: 7.5pt !important;
+    font-weight: 600 !important;
+    letter-spacing: 0.08em !important;
+    text-transform: uppercase !important;
+    color: #737373 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .quotation-nested-list {
+    display: block !important;
+    border: 1px solid #e5e5e5 !important;
+    background: #f7f3ec !important;
+    padding: 0 !important;
+    margin: 0 !important;
+    overflow: hidden !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .quotation-nested-row {
+    display: block !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 2.2mm 2.5mm !important;
+    border-bottom: 1px solid #e7ddd0 !important;
+    box-sizing: border-box !important;
+  }
+  .quotation-nested-row:last-child {
+    border-bottom: 0 !important;
+  }
+  .quotation-nested-index {
+    float: left !important;
+    width: 5.5mm !important;
+    font-size: 8pt !important;
+    font-weight: 700 !important;
+    color: #737373 !important;
+    line-height: 1.35 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .quotation-nested-thumb-wrap {
+    float: right !important;
+    width: 12mm !important;
+    margin: 0 0 0 2mm !important;
+    padding: 0 !important;
+  }
+  .quotation-nested-body {
+    display: block !important;
+    overflow: hidden !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .quotation-nested-name {
+    display: block !important;
+    font-size: 9pt !important;
+    font-weight: 700 !important;
+    color: #171717 !important;
+    line-height: 1.3 !important;
+    margin: 0 0 0.8mm 0 !important;
+    padding: 0 !important;
+  }
+  .quotation-nested-text {
+    display: block !important;
+    font-size: 8pt !important;
+    color: #525252 !important;
+    line-height: 1.35 !important;
+    margin: 0 0 0.8mm 0 !important;
+    padding: 0 !important;
+  }
+  .quotation-nested-meta {
+    display: block !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    line-height: 1.3 !important;
+  }
+  .quotation-nested-meta-bit {
+    display: inline-block !important;
+    margin: 0 3.5mm 0 0 !important;
+    padding: 0 !important;
+    font-size: 7.5pt !important;
+    color: #737373 !important;
+  }
+  .quotation-nested-thumb {
+    display: block !important;
+    width: 12mm !important;
+    height: 12mm !important;
+    max-width: 12mm !important;
+    max-height: 12mm !important;
+    object-fit: cover !important;
+    border: 1px solid #d4d4d4 !important;
+    margin: 0 !important;
+  }
+  .quotation-image-cell {
+    width: 26mm !important;
+    text-align: center !important;
+    vertical-align: middle !important;
+    padding: 2mm !important;
+  }
+  .quotation-image-wrap {
+    display: block !important;
+    width: 22mm !important;
+    height: 22mm !important;
+    margin: 0 auto !important;
+    overflow: hidden !important;
+    border: 1px solid #d4d4d4 !important;
+    background: #fafafa !important;
+  }
+  .quotation-item-image {
+    display: block !important;
+    width: 22mm !important;
+    height: 22mm !important;
+    max-width: 22mm !important;
+    max-height: 22mm !important;
+    object-fit: cover !important;
+    margin: 0 !important;
+  }
+  .quotation-items-table td img.quotation-nested-thumb {
+    width: 12mm !important;
+    height: 12mm !important;
+    max-width: 12mm !important;
+    max-height: 12mm !important;
+    object-fit: cover !important;
+    margin: 0 !important;
+  }
+  .quotation-items-table td img.quotation-item-image {
+    width: 22mm !important;
+    height: 22mm !important;
+    max-width: 22mm !important;
+    max-height: 22mm !important;
+    object-fit: cover !important;
+    margin: 0 !important;
   }
   .quotation-section {
     margin: 0 0 14px 0 !important;
@@ -244,6 +498,8 @@ const PRINT_STYLES = `
   .bg-white { background: #fff; }
   .rounded-md { border-radius: 6px; }
   .text-center { text-align: center; }
+  .text-left { text-align: left; }
+  .text-right { text-align: right; }
   .text-2xl { font-size: 1.5rem; line-height: 2rem; }
   .font-semibold { font-weight: 600; }
   .font-serif { font-family: Georgia, serif; }
@@ -426,8 +682,19 @@ const PRINT_STYLES = `
     padding: 10px 0 14px 0 !important;
     text-align: center !important;
   }
+  .quotation-heading-inner {
+    display: inline-flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    width: auto !important;
+    max-width: 100% !important;
+  }
   .quotation-heading {
-    width: 100% !important;
+    display: block !important;
+    width: auto !important;
+    min-width: 0 !important;
+    margin: 0 auto !important;
+    padding: 0 !important;
     border: 0 !important;
     background: transparent !important;
     text-align: center !important;
@@ -435,11 +702,15 @@ const PRINT_STYLES = `
     font-weight: 600 !important;
     letter-spacing: 0.08em !important;
     color: #171717 !important;
+    white-space: nowrap !important;
+    field-sizing: content;
   }
-  .quotation-heading-wrap > div {
-    margin: 8px auto 0 auto !important;
-    width: 64px !important;
+  .quotation-heading-rule {
+    display: block !important;
+    align-self: stretch !important;
+    width: 100% !important;
     height: 1px !important;
+    margin: 8px 0 0 0 !important;
     background: #171717 !important;
   }
   .quotation-items-table,
@@ -457,20 +728,120 @@ const PRINT_STYLES = `
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
-  .quotation-items-table thead th,
-  .quotation-summary-table thead th {
+  .quotation-items-table thead th {
     border-color: #171717 !important;
     color: #fff !important;
     font-size: 10px !important;
     text-transform: uppercase !important;
     letter-spacing: 0.04em !important;
-    padding: 7px 8px !important;
+    padding: 5px 6px !important;
+    vertical-align: middle !important;
   }
-  .quotation-items-table tbody td,
+  .quotation-items-table tbody td {
+    border-color: #d4d4d4 !important;
+    padding: 5px 6px !important;
+    font-size: 11px !important;
+    vertical-align: middle !important;
+  }
+  .quotation-items-table tbody td.quotation-desc-cell {
+    vertical-align: top !important;
+  }
+  /* Summary: match on-screen spacing (equal padding; don't rely on vertical-align in html2canvas) */
+  .quotation-summary-table {
+    margin-bottom: 12px !important;
+  }
+  .quotation-summary-table .quotation-section-title {
+    margin: 0 0 8px 0 !important;
+  }
+  .quotation-summary-table table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: fixed !important;
+  }
+  .quotation-summary-table thead th,
   .quotation-summary-table tbody td {
     border-color: #d4d4d4 !important;
-    padding: 7px 8px !important;
+    padding: 10px 12px !important;
     font-size: 11px !important;
+    line-height: 1.35 !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    vertical-align: middle !important;
+    box-sizing: border-box !important;
+  }
+  .quotation-summary-table thead th {
+    border-color: #171717 !important;
+    color: #fff !important;
+    font-size: 10px !important;
+    font-weight: 600 !important;
+    text-transform: uppercase !important;
+    letter-spacing: 0.04em !important;
+    padding: 10px 12px !important;
+  }
+  .quotation-summary-table th:nth-child(1),
+  .quotation-summary-table td:nth-child(1) {
+    width: 8% !important;
+    text-align: left !important;
+  }
+  .quotation-summary-table th:nth-child(2),
+  .quotation-summary-table td:nth-child(2) {
+    width: 28% !important;
+    text-align: left !important;
+  }
+  .quotation-summary-table th:nth-child(3),
+  .quotation-summary-table td:nth-child(3),
+  .quotation-summary-table th:nth-child(4),
+  .quotation-summary-table td:nth-child(4),
+  .quotation-summary-table th:nth-child(5),
+  .quotation-summary-table td:nth-child(5) {
+    width: 14% !important;
+    text-align: center !important;
+  }
+  .quotation-summary-table th:nth-child(6),
+  .quotation-summary-table td:nth-child(6),
+  .quotation-summary-table tbody tr td:last-child {
+    width: 18% !important;
+    text-align: right !important;
+    padding-right: 14px !important;
+  }
+  .quotation-summary-table tbody tr:last-child td {
+    padding: 11px 12px !important;
+    font-weight: 600 !important;
+    background: #f5f5f5 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .quotation-summary-table tbody tr:last-child td:first-child {
+    text-align: right !important;
+  }
+  .quotation-summary-table tr.quotation-summary-breakdown td {
+    padding: 8px 12px !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    background: #faf8f4 !important;
+    vertical-align: middle !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .quotation-summary-table tr.quotation-summary-breakdown td:nth-child(1) {
+    text-align: center !important;
+    color: #737373 !important;
+    font-size: 10px !important;
+  }
+  .quotation-summary-table tr.quotation-summary-breakdown td:nth-child(2) {
+    text-align: left !important;
+    padding-left: 22px !important;
+    color: #404040 !important;
+  }
+  .quotation-summary-table tr.quotation-summary-breakdown td:nth-child(3),
+  .quotation-summary-table tr.quotation-summary-breakdown td:nth-child(4),
+  .quotation-summary-table tr.quotation-summary-breakdown td:nth-child(5) {
+    text-align: center !important;
+  }
+  .quotation-summary-table tr.quotation-summary-breakdown td:last-child {
+    text-align: right !important;
+    padding-right: 14px !important;
   }
   .quotation-payment-plan .quotation-section-title {
     margin: 0 !important;
@@ -495,7 +866,8 @@ const PRINT_STYLES = `
     vertical-align: middle !important;
     line-height: 1.4 !important;
   }
-  .quotation-payment-plan input {
+  .quotation-payment-plan input,
+  .quotation-payment-plan .quotation-payment-print-value {
     display: block !important;
     width: 100% !important;
     height: auto !important;
@@ -506,8 +878,12 @@ const PRINT_STYLES = `
     background: transparent !important;
     font-size: 11px !important;
     line-height: 1.4 !important;
-    color: inherit !important;
+    color: #171717 !important;
     box-shadow: none !important;
+  }
+  .quotation-payment-plan .quotation-payment-print-value {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
   }
   .quotation-print-sheet table {
     width: 100%;
@@ -518,6 +894,9 @@ const PRINT_STYLES = `
     border: 1px solid #111;
     padding: 6px 8px;
     font-size: 12px;
+    vertical-align: middle;
+  }
+  .quotation-print-sheet .quotation-desc-cell {
     vertical-align: top;
   }
   .quotation-print-sheet input {
@@ -724,39 +1103,143 @@ function stripEditorChrome(root: ParentNode) {
   }
 }
 
+/** Keep bank details + terms as one last-page unit (footer stamped at page bottom). */
+function groupClosingSections(clone: HTMLElement) {
+  if (clone.querySelector(".quotation-closing-block")) return;
+
+  const bank = clone.querySelector(".quotation-bank-details");
+  const terms = clone.querySelector(".quotation-terms");
+  if (!bank && !terms) return;
+
+  const blockWrap = (el: Element | null) => {
+    if (!el) return null;
+    const wrap =
+      el.closest(".mb-4") ||
+      el.closest("[class*='mb-4']") ||
+      el.parentElement;
+    return wrap instanceof HTMLElement ? wrap : null;
+  };
+
+  const pieces: HTMLElement[] = [];
+  const bankWrap = blockWrap(bank);
+  const termsWrap = blockWrap(terms);
+  if (bankWrap) pieces.push(bankWrap);
+  if (termsWrap && termsWrap !== bankWrap) pieces.push(termsWrap);
+  if (!pieces.length) return;
+
+  const closing = clone.ownerDocument!.createElement("div");
+  closing.className = "quotation-closing-block";
+
+  const host = pieces[0].parentElement || clone;
+  host.insertBefore(closing, pieces[0]);
+  for (const piece of pieces) closing.appendChild(piece);
+}
+
+/** React controlled inputs store value on the property, not the attribute — sync before clone. */
+function syncFormControlValues(root: ParentNode) {
+  root.querySelectorAll("input:not([type='file']), textarea, select").forEach((node) => {
+    if (node instanceof HTMLInputElement) {
+      node.setAttribute("value", node.value);
+      if (node.type === "checkbox" || node.type === "radio") {
+        if (node.checked) node.setAttribute("checked", "checked");
+        else node.removeAttribute("checked");
+      }
+    } else if (node instanceof HTMLTextAreaElement) {
+      node.textContent = node.value;
+    } else if (node instanceof HTMLSelectElement) {
+      Array.from(node.options).forEach((opt) => {
+        if (opt.selected) opt.setAttribute("selected", "selected");
+        else opt.removeAttribute("selected");
+      });
+    }
+  });
+}
+
+/** html2canvas often skips input text — replace payment-plan fields with plain spans. */
+function flattenPaymentPlanInputs(root: ParentNode) {
+  root.querySelectorAll(".quotation-payment-plan input").forEach((node) => {
+    const input = node as HTMLInputElement;
+    const span = (root instanceof Document ? root : root.ownerDocument!).createElement(
+      "span"
+    );
+    span.className = "quotation-payment-print-value";
+    const raw = (input.getAttribute("value") ?? input.value ?? "").trim();
+    if (input.type === "number" && raw !== "") {
+      const n = Number(raw);
+      const step = input.getAttribute("step") || input.step || "";
+      // Payable uses step=1; percent uses step=0.01
+      const isPayable = step === "1" && !Number.isNaN(n);
+      span.textContent = isPayable
+        ? `₹ ${Math.round(n).toLocaleString("en-IN")}`
+        : raw;
+    } else {
+      span.textContent = raw;
+    }
+    input.replaceWith(span);
+  });
+}
+
+/** Turn heading input into text so the underline can match the full word width in PDF. */
+function flattenHeadingInputs(root: ParentNode) {
+  const doc = root instanceof Document ? root : root.ownerDocument!;
+  root.querySelectorAll(".quotation-heading").forEach((node) => {
+    if (!(node instanceof HTMLInputElement)) return;
+    const span = doc.createElement("div");
+    span.className = node.className;
+    span.textContent = (node.getAttribute("value") ?? node.value ?? "").trim() || "Estimate";
+    node.replaceWith(span);
+  });
+}
+
 async function preparePrintClone() {
   const sheet = document.querySelector(".quotation-print-sheet");
   if (!sheet) return null;
+  // Capture live React input values before cloneNode (attributes alone are stale)
+  syncFormControlValues(sheet);
   const clone = sheet.cloneNode(true) as HTMLElement;
   stripEditorChrome(clone);
-  // Footers are stamped by jsPDF at page bottom — remove in-flow footers from capture
+  flattenPaymentPlanInputs(clone);
+  flattenHeadingInputs(clone);
+  // Footer is stamped at the bottom of the last PDF page — omit from canvas
   clone
     .querySelectorAll(".quotation-print-page-footer, .quotation-doc-footer")
     .forEach((el) => el.remove());
+  groupClosingSections(clone);
   await inlineImages(clone);
   return clone;
 }
 
-/** Footer only on the last PDF page. */
-function stampPdfLastPageFooter(pdf: import("jspdf").jsPDF) {
+/** Thank-you footer pinned to bottom of last page + page numbers on every page. */
+function stampPdfFooters(pdf: import("jspdf").jsPDF) {
   const pageWidth = pdf.internal.pageSize.getWidth();
   const pageHeight = pdf.internal.pageSize.getHeight();
   const total = pdf.getNumberOfPages();
-  pdf.setPage(total);
 
+  for (let i = 1; i <= total; i++) {
+    pdf.setPage(i);
+    pdf.setFont("helvetica", "normal");
+    pdf.setFontSize(7);
+    pdf.setTextColor(120, 120, 120);
+    pdf.text(`Page ${i} of ${total}`, pageWidth - 8, pageHeight - 4, {
+      align: "right",
+    });
+  }
+
+  // Pin document footer to the bottom of the last page
+  pdf.setPage(total);
   const baseline = pageHeight - 4;
 
   pdf.setFillColor(255, 255, 255);
-  pdf.rect(0, pageHeight - 18, pageWidth, 18, "F");
+  pdf.rect(0, pageHeight - 20, pageWidth, 16, "F");
 
   pdf.setDrawColor(23, 23, 23);
   pdf.setLineWidth(0.4);
-  pdf.line(8, pageHeight - 16, pageWidth - 8, pageHeight - 16);
+  pdf.line(8, pageHeight - 18, pageWidth - 8, pageHeight - 18);
 
   pdf.setFont("helvetica", "bold");
   pdf.setFontSize(9);
   pdf.setTextColor(23, 23, 23);
-  pdf.text("Thank you for choosing Santoshi Interiors", pageWidth / 2, pageHeight - 12, {
+  pdf.text("Thank you for choosing Santoshi Interiors", pageWidth / 2, pageHeight - 14, {
     align: "center",
   });
 
@@ -766,20 +1249,32 @@ function stampPdfLastPageFooter(pdf: import("jspdf").jsPDF) {
   pdf.text(
     "Mes Junction, Vidhyanagar Colony, Sancoale, Goa 403726  ·  9766195560  ·  santoshisalessouthgoa@gmail.com",
     pageWidth / 2,
-    pageHeight - 8,
+    pageHeight - 10,
     { align: "center", maxWidth: pageWidth - 16 }
   );
 
   pdf.setFontSize(6.2);
   pdf.setTextColor(110, 110, 110);
-  pdf.text("DESIGN  ·  BUILD  ·  INSPIRE", pageWidth / 2, baseline, {
+  pdf.text("DESIGN  ·  BUILD  ·  INSPIRE", pageWidth / 2, pageHeight - 6.5, {
     align: "center",
   });
 
+  pdf.setFont("helvetica", "italic");
+  pdf.setFontSize(6);
+  pdf.setTextColor(150, 150, 150);
+  pdf.text("This is a system generated quotation", pageWidth / 2, baseline, {
+    align: "center",
+  });
+
+  pdf.setFont("helvetica", "normal");
   pdf.setFontSize(7);
   pdf.setTextColor(120, 120, 120);
-  pdf.text(`Page ${total} of ${total}`, pageWidth - 8, baseline, { align: "right" });
+  pdf.text(`Page ${total} of ${total}`, pageWidth - 8, baseline, {
+    align: "right",
+  });
 }
+
+type ClosingSpan = { startY: number; endY: number };
 
 /** Preferred cut Y positions (canvas px) — section starts, so pages don't split mid-block. */
 function collectSectionBreakYs(root: HTMLElement, scale: number): number[] {
@@ -790,9 +1285,14 @@ function collectSectionBreakYs(root: HTMLElement, scale: number): number[] {
       ".quotation-brand-banner",
       ".quotation-details-card",
       ".quotation-heading-wrap",
+      ".quotation-collection-banner",
+      ".quotation-collection-block",
       ".quotation-items-table",
       ".quotation-summary-table",
       ".quotation-payment-plan",
+      ".quotation-closing-block",
+      ".quotation-bank-details",
+      ".quotation-terms",
       ".quotation-section",
     ].join(",")
   );
@@ -804,20 +1304,70 @@ function collectSectionBreakYs(root: HTMLElement, scale: number): number[] {
   return [...new Set(ys)].sort((a, b) => a - b);
 }
 
+function measureClosingSpan(
+  root: HTMLElement,
+  scale: number
+): ClosingSpan | null {
+  const block = root.querySelector(".quotation-closing-block") as HTMLElement | null;
+  if (!block) return null;
+  const rootRect = root.getBoundingClientRect();
+  const r = block.getBoundingClientRect();
+  const startY = Math.round((r.top - rootRect.top) * scale);
+  const endY = Math.round((r.bottom - rootRect.top) * scale);
+  if (endY <= startY) return null;
+  return { startY, endY };
+}
+
 function pickSliceEnd(
   startY: number,
   pagePx: number,
   canvasHeight: number,
-  breakYs: number[]
+  breakYs: number[],
+  closing: ClosingSpan | null
 ): number {
   const ideal = startY + pagePx;
   if (ideal >= canvasHeight - 8) return canvasHeight;
+
+  // Keep bank + terms + footer on one page: never cut inside the closing block
+  if (closing) {
+    const { startY: cStart, endY: cEnd } = closing;
+    const closingH = cEnd - cStart;
+
+    if (startY < cStart && ideal > cStart) {
+      // Page would land inside or past the start of closing content
+      if (ideal < cEnd || (ideal >= cEnd && cStart - startY > pagePx * 0.25)) {
+        // Prefer starting a fresh page at bank/terms when they won't fit fully
+        if (cStart - startY >= pagePx * 0.2) {
+          return cStart;
+        }
+      }
+      // Closing starts early on this page — take the whole closing unit if it fits
+      if (closingH <= pagePx + 8 && cEnd - startY <= pagePx + 8) {
+        return Math.min(Math.max(cEnd, ideal), canvasHeight);
+      }
+    }
+
+    if (startY >= cStart && startY < cEnd) {
+      // Already inside closing — finish the block in one go when possible
+      if (cEnd - startY <= pagePx + 8) {
+        return Math.min(cEnd, canvasHeight);
+      }
+    }
+  }
 
   // Prefer the latest section boundary in the lower 40% of this page window
   const windowStart = startY + pagePx * 0.55;
   let best = ideal;
   for (const y of breakYs) {
+    // Don't pick a cut inside the closing block
+    if (closing && y > closing.startY && y < closing.endY) continue;
     if (y > windowStart && y <= ideal) best = y;
+  }
+
+  // If the preferred cut still lands inside closing, snap to closing start
+  if (closing && best > closing.startY && best < closing.endY) {
+    if (closing.startY > startY + pagePx * 0.2) best = closing.startY;
+    else best = Math.min(closing.endY, canvasHeight);
   }
 
   // Avoid leaving a tiny orphan strip on the next page
@@ -884,6 +1434,18 @@ export async function buildQuotationPdf(
     html, body { width: 794px; margin: 0; padding: 0; background: #fff; }
     .quotation-print-page-footer,
     .quotation-doc-footer { display: none !important; }
+    .quotation-closing-block {
+      display: block !important;
+      width: 100% !important;
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+      margin: 0 0 8px 0 !important;
+    }
+    .quotation-closing-block .quotation-bank-details,
+    .quotation-closing-block .quotation-terms {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+    }
     .quotation-print-sheet {
       width: 794px !important;
       max-width: 794px !important;
@@ -893,15 +1455,105 @@ export async function buildQuotationPdf(
       min-height: 0 !important;
     }
     .quotation-section,
-    .quotation-items-table,
-    .quotation-summary-table,
-    .quotation-payment-plan,
     .quotation-details-card,
     .quotation-brand-banner,
-    .quotation-heading-wrap {
+    .quotation-heading-wrap,
+    .quotation-payment-plan {
       break-inside: avoid !important;
       page-break-inside: avoid !important;
-      margin-bottom: 16px !important;
+      margin-bottom: 12px !important;
+    }
+    .quotation-items-table {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+      margin-bottom: 10px !important;
+    }
+    .quotation-summary-table {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+      margin-bottom: 12px !important;
+    }
+    .quotation-summary-table table {
+      width: 100% !important;
+      border-collapse: collapse !important;
+      table-layout: fixed !important;
+    }
+    .quotation-summary-table thead th,
+    .quotation-summary-table tbody td {
+      padding: 10px 12px !important;
+      line-height: 1.35 !important;
+      height: auto !important;
+      min-height: 0 !important;
+      vertical-align: middle !important;
+      box-sizing: border-box !important;
+    }
+    .quotation-summary-table th:nth-child(3),
+    .quotation-summary-table td:nth-child(3),
+    .quotation-summary-table th:nth-child(4),
+    .quotation-summary-table td:nth-child(4),
+    .quotation-summary-table th:nth-child(5),
+    .quotation-summary-table td:nth-child(5) {
+      text-align: center !important;
+    }
+    .quotation-summary-table th:nth-child(6),
+    .quotation-summary-table td:nth-child(6),
+    .quotation-summary-table tbody tr td:last-child {
+      text-align: right !important;
+      padding-right: 14px !important;
+    }
+    .quotation-summary-table tbody tr:last-child td {
+      padding: 11px 12px !important;
+      font-weight: 600 !important;
+    }
+    .quotation-summary-table tbody tr:last-child td:first-child {
+      text-align: right !important;
+    }
+    .quotation-summary-table tr.quotation-summary-breakdown td {
+      padding: 8px 12px !important;
+      font-size: 11px !important;
+      line-height: 1.35 !important;
+      background: #faf8f4 !important;
+      vertical-align: middle !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .quotation-summary-table tr.quotation-summary-breakdown td:nth-child(2) {
+      text-align: left !important;
+      padding-left: 22px !important;
+    }
+    .quotation-collection-block {
+      break-inside: avoid !important;
+      page-break-inside: avoid !important;
+      margin-bottom: 8px !important;
+    }
+    .quotation-collection-banner {
+      height: 64px !important;
+      min-height: 64px !important;
+      max-height: 64px !important;
+      background: #000 !important;
+      margin-bottom: 6px !important;
+    }
+    .quotation-collection-table tbody td {
+      vertical-align: middle !important;
+    }
+    .quotation-desc-cell {
+      vertical-align: top !important;
+    }
+    .quotation-nested-row {
+      display: block !important;
+      overflow: hidden !important;
+      padding: 8px 10px !important;
+    }
+    .quotation-nested-index {
+      float: left !important;
+      width: 18px !important;
+    }
+    .quotation-nested-thumb-wrap {
+      float: right !important;
+    }
+    .quotation-nested-body {
+      display: block !important;
+      overflow: hidden !important;
     }
     .no-print, button, input[type="file"] { display: none !important; }
   </style>
@@ -942,6 +1594,51 @@ export async function buildQuotationPdf(
       )
     );
 
+    // Force compact, even summary cell boxes before html2canvas (avoids tall top-aligned rows)
+    doc.querySelectorAll(".quotation-summary-table th, .quotation-summary-table td").forEach((node) => {
+      const el = node as HTMLElement;
+      const isBreakdown = Boolean(el.closest("tr.quotation-summary-breakdown"));
+      el.style.padding = isBreakdown ? "8px 12px" : "10px 12px";
+      el.style.lineHeight = "1.35";
+      el.style.height = "auto";
+      el.style.minHeight = "0";
+      el.style.verticalAlign = "middle";
+      el.style.boxSizing = "border-box";
+      if (isBreakdown) {
+        el.style.background = "#faf8f4";
+        el.style.fontSize = "11px";
+      }
+    });
+    doc.querySelectorAll(".quotation-summary-table tbody tr").forEach((row) => {
+      const cells = Array.from(row.children) as HTMLElement[];
+      const isBreakdown = row.classList.contains("quotation-summary-breakdown");
+      cells.forEach((cell, idx) => {
+        const isLast = idx === cells.length - 1;
+        const isFinalLabel = cells.length === 2 && idx === 0;
+        if (isLast || cell.classList.contains("text-right")) {
+          cell.style.textAlign = "right";
+          cell.style.paddingRight = "14px";
+        } else if (isFinalLabel) {
+          cell.style.textAlign = "right";
+        } else if (idx >= 2 && idx <= 4) {
+          cell.style.textAlign = "center";
+        } else if (idx === 0 && isBreakdown) {
+          cell.style.textAlign = "center";
+        } else {
+          cell.style.textAlign = "left";
+          if (idx === 1 && isBreakdown) cell.style.paddingLeft = "22px";
+        }
+      });
+    });
+    doc.querySelectorAll(".quotation-summary-table thead th").forEach((node, idx) => {
+      const el = node as HTMLElement;
+      if (idx >= 2 && idx <= 4) el.style.textAlign = "center";
+      else if (idx === 5) {
+        el.style.textAlign = "right";
+        el.style.paddingRight = "14px";
+      } else el.style.textAlign = "left";
+    });
+
     const target =
       (doc.querySelector(".quotation-print-sheet") as HTMLElement | null) ||
       doc.body;
@@ -975,13 +1672,13 @@ export async function buildQuotationPdf(
     const pageWidth = pdf.internal.pageSize.getWidth();
     const pageHeight = pdf.internal.pageSize.getHeight();
     const margin = 8;
-    const footerReserve = 18; // last page only
+    const footerReserve = 20; // last page: room for pinned thank-you footer
     const usableWidth = pageWidth - margin * 2;
-    // Full content height for non-last pages; last page keeps footer room
     const pageContentMm = pageHeight - margin * 2;
     const pagePx = Math.floor((pageContentMm / usableWidth) * canvas.width);
 
     const breakYs = collectSectionBreakYs(target, scale);
+    const closing = measureClosingSpan(target, scale);
     let srcY = 0;
     let pageIndex = 0;
 
@@ -992,7 +1689,13 @@ export async function buildQuotationPdf(
         ? Math.floor(((pageContentMm - footerReserve) / usableWidth) * canvas.width)
         : pagePx;
 
-      const endY = pickSliceEnd(srcY, Math.min(maxSlice, remaining), canvas.height, breakYs);
+      const endY = pickSliceEnd(
+        srcY,
+        Math.min(maxSlice, remaining),
+        canvas.height,
+        breakYs,
+        closing
+      );
       const sliceH = Math.max(1, endY - srcY);
       const { dataUrl, height } = canvasSliceToDataUrl(canvas, srcY, sliceH);
       const sliceMm = (height * usableWidth) / canvas.width;
@@ -1005,7 +1708,7 @@ export async function buildQuotationPdf(
       if (pageIndex > 40) break; // safety
     }
 
-    stampPdfLastPageFooter(pdf);
+    stampPdfFooters(pdf);
 
     const safeName =
       filename.replace(/[<>:"/\\|?*]+/g, "-").trim() || "Quotation.pdf";

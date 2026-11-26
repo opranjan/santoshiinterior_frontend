@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useRef, useState } from "react";
+import React, { Fragment, useMemo, useRef, useState } from "react";
 import { designAssetUrl, unwrapFrontendPublicUrl } from "@/lib/designAssets";
 import MakerRichTextEditor, {
   DEFAULT_BANK_HTML,
@@ -118,6 +118,15 @@ export function createDefaultLayout(opts?: {
   ];
 }
 
+export type MakerNestedItemLite = {
+  id: string;
+  name: string;
+  description: string;
+  imageUrl?: string;
+  price: number;
+  warranty?: string;
+};
+
 export type MakerItemLite = {
   id: string;
   name: string;
@@ -126,7 +135,65 @@ export type MakerItemLite = {
   uom: string;
   unitPrice: number;
   imageUrl?: string;
+  model?: string;
+  catalogId?: string;
+  collectionId?: string;
+  collectionName?: string;
+  collectionCoverImage?: string;
+  descriptionItems?: MakerNestedItemLite[];
+  isCatalogPackage?: boolean;
 };
+
+type EstimateCollectionGroup = {
+  key: string;
+  label: string;
+  coverImage?: string;
+  items: MakerItemLite[];
+};
+
+function groupItemsByCollection(items: MakerItemLite[]): EstimateCollectionGroup[] {
+  const groups = new Map<string, EstimateCollectionGroup>();
+  const order: string[] = [];
+  for (const item of items) {
+    const key = String(item.collectionId || "").trim() || "__none__";
+    if (!groups.has(key)) {
+      groups.set(key, {
+        key,
+        label:
+          String(item.collectionName || "").trim() ||
+          (key === "__none__" ? "Unassigned" : "Collection"),
+        coverImage: item.collectionCoverImage,
+        items: [],
+      });
+      order.push(key);
+    }
+    const group = groups.get(key)!;
+    if (!group.coverImage && item.collectionCoverImage) {
+      group.coverImage = item.collectionCoverImage;
+    }
+    group.items.push(item);
+  }
+  return order.map((key) => groups.get(key)!);
+}
+
+function collectionBannerTitles(name: string) {
+  const full = String(name || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toUpperCase();
+  if (!full || full === "UNASSIGNED") {
+    return { title: "CATALOG", subtitle: "COLLECTION" };
+  }
+  const without = full
+    .replace(/\bCOLLECTIONS?\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const title = (without.split(" ")[0] || full).trim() || full;
+  const subtitle = /\bCOLLECTION\b/.test(full)
+    ? full
+    : `${without || full} COLLECTION`;
+  return { title, subtitle };
+}
 
 function moneyFromPercent(total: number, percent: number) {
   return Math.round((Number(total) * (Number(percent) || 0)) / 100);
@@ -1225,83 +1292,206 @@ export default function MakerLayoutCanvas({
       );
     } else if (block.type === "heading") {
       body = (
-        <div className="quotation-heading-wrap py-2">
-          <input
-            value={block.text}
-            onChange={(e) => updateBlock(block.id, { text: e.target.value })}
-            className="quotation-heading w-full border-0 bg-transparent text-center text-[22px] font-semibold tracking-[0.08em] outline-none"
-            style={{ color: accent, fontFamily: "Outfit, system-ui, sans-serif" }}
-          />
-          <div className="mx-auto mt-2 h-px w-16 bg-neutral-900" />
+        <div className="quotation-heading-wrap py-2 text-center">
+          <div className="quotation-heading-inner inline-flex flex-col items-stretch">
+            <input
+              value={block.text}
+              onChange={(e) => updateBlock(block.id, { text: e.target.value })}
+              size={Math.max((block.text || "Estimate").length + 2, 10)}
+              className="quotation-heading border-0 bg-transparent text-center text-[22px] font-semibold tracking-[0.08em] outline-none"
+              style={{
+                color: accent,
+                fontFamily: "Outfit, system-ui, sans-serif",
+                width: "auto",
+                fieldSizing: "content",
+              }}
+            />
+            <div className="quotation-heading-rule mt-2 h-px w-full bg-neutral-900" />
+          </div>
         </div>
       );
     } else if (block.type === "items") {
+      const groups = groupItemsByCollection(items);
+      let serial = 0;
       body = (
-        <div className="quotation-section quotation-items-table overflow-hidden rounded-sm border border-neutral-900">
-          <table className="w-full border-collapse text-left text-sm">
-            <thead>
-              <tr className="bg-neutral-900 text-[11px] font-semibold uppercase tracking-wide text-white">
-                <th className="border border-neutral-900 px-3 py-2.5">S.No</th>
-                <th className="border border-neutral-900 px-3 py-2.5">Description</th>
-                <th className="border border-neutral-900 px-3 py-2.5 text-center">Image</th>
-                <th className="border border-neutral-900 px-3 py-2.5">UOM</th>
-                <th className="border border-neutral-900 px-3 py-2.5">USP</th>
-                <th className="border border-neutral-900 px-3 py-2.5">QTY</th>
-                <th className="border border-neutral-900 px-3 py-2.5 text-right">
-                  Price
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {items.map((item, idx) => (
-                <tr
-                  key={item.id}
-                  className={idx % 2 === 0 ? "bg-white" : "bg-neutral-50"}
-                >
-                  <td className="border border-neutral-300 px-3 py-2.5 text-neutral-600">
-                    {idx + 1}
-                  </td>
-                  <td className="border border-neutral-300 px-3 py-2.5 font-medium text-neutral-900">
-                    {item.name || item.description || "Item"}
-                  </td>
-                  <td className="w-[140px] border border-neutral-300 p-2 text-center align-middle">
-                    {item.imageUrl ? (
-                      // eslint-disable-next-line @next/next/no-img-element
-                      <img
-                        src={designAssetUrl(item.imageUrl)}
-                        alt={item.name || item.description || "Item"}
-                        className="quotation-item-image mx-auto h-28 w-28 rounded object-contain"
-                      />
-                    ) : (
-                      <span className="text-neutral-400">—</span>
-                    )}
-                  </td>
-                  <td className="border border-neutral-300 px-3 py-2.5">
-                    {item.uom}
-                  </td>
-                  <td className="border border-neutral-300 px-3 py-2.5">
-                    ₹ {item.unitPrice.toLocaleString("en-IN")}
-                  </td>
-                  <td className="border border-neutral-300 px-3 py-2.5">
-                    {item.qty}
-                  </td>
-                  <td className="border border-neutral-300 px-3 py-2.5 text-right font-semibold">
-                    ₹ {(item.qty * item.unitPrice).toLocaleString("en-IN")}
-                  </td>
-                </tr>
-              ))}
-              {items.length === 0 ? (
-                <tr>
-                  <td
-                    colSpan={7}
-                    className="border border-neutral-300 px-3 py-8 text-center text-sm text-neutral-400"
-                  >
-                    No items yet
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
+        <div className="quotation-section quotation-items-table space-y-3">
+          {groups.map((group) => {
+            const { title, subtitle } = collectionBannerTitles(group.label);
+            const showBanner = group.key !== "__none__";
+            return (
+              <div key={group.key} className="quotation-collection-block mb-3 space-y-1.5">
+                {showBanner ? (
+                  <div className="quotation-collection-banner relative flex h-[88px] w-full items-center overflow-hidden rounded-sm border border-neutral-900 bg-black px-5 py-3 sm:h-[96px] sm:px-6">
+                    <div className="quotation-collection-banner-copy relative z-[1] max-w-[70%]">
+                      <div className="quotation-collection-banner-title block text-[24px] font-extrabold uppercase leading-none tracking-[0.08em] text-white sm:text-[28px]">
+                        {title}
+                      </div>
+                      <div className="quotation-collection-banner-subtitle mt-1.5 block text-[11px] font-semibold uppercase tracking-[0.22em] text-[#c4a574] sm:text-[12px]">
+                        {subtitle}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+
+                <div className="quotation-collection-table overflow-hidden rounded-sm border border-neutral-900">
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="bg-neutral-900 text-[11px] font-semibold uppercase tracking-wide text-white">
+                        <th className="border border-neutral-900 px-3 py-2.5">
+                          S.No
+                        </th>
+                        <th className="border border-neutral-900 px-3 py-2.5">
+                          Description
+                        </th>
+                        <th className="border border-neutral-900 px-3 py-2.5 text-center">
+                          Image
+                        </th>
+                        <th className="border border-neutral-900 px-3 py-2.5">
+                          UOM
+                        </th>
+                        <th className="border border-neutral-900 px-3 py-2.5">
+                          USP
+                        </th>
+                        <th className="border border-neutral-900 px-3 py-2.5">
+                          QTY
+                        </th>
+                        <th className="border border-neutral-900 px-3 py-2.5 text-right">
+                          Price
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {group.items.map((item) => {
+                        serial += 1;
+                        const nested =
+                          item.isCatalogPackage ||
+                          (Array.isArray(item.descriptionItems) &&
+                            item.descriptionItems.length > 0)
+                            ? item.descriptionItems || []
+                            : [];
+                        const lineTotal = item.qty * item.unitPrice;
+                        return (
+                          <tr
+                            key={item.id}
+                            className={
+                              serial % 2 === 0 ? "bg-neutral-50" : "bg-white"
+                            }
+                          >
+                            <td className="border border-neutral-300 px-3 py-2.5 align-top text-neutral-600">
+                              {serial}
+                            </td>
+                            <td className="quotation-desc-cell border border-neutral-300 px-3 py-2.5 align-top">
+                              {nested.length > 0 ? (
+                                <div className="quotation-catalog-desc">
+                                  <div className="quotation-catalog-head mb-2">
+                                    <div className="quotation-catalog-name text-[13px] font-bold text-neutral-900">
+                                      {item.name || "Catalog"}
+                                    </div>
+                                    {item.model ? (
+                                      <div className="quotation-catalog-model text-[11px] font-semibold uppercase tracking-wide text-neutral-500">
+                                        Model {item.model}
+                                      </div>
+                                    ) : null}
+                                  </div>
+                                  <div className="quotation-nested-list rounded-md border border-neutral-200 bg-[#f7f3ec] p-2.5">
+                                    {nested.map((row, rowIdx) => (
+                                      <div
+                                        key={row.id || `${item.id}-${rowIdx}`}
+                                        className="quotation-nested-row flex items-start gap-2.5 border-b border-[#e7ddd0] py-2.5 first:pt-0 last:border-0 last:pb-0"
+                                      >
+                                        <div className="quotation-nested-index w-5 shrink-0 pt-0.5 text-[11px] font-bold text-neutral-500">
+                                          {rowIdx + 1})
+                                        </div>
+                                        <div className="quotation-nested-body min-w-0 flex-1">
+                                          <div className="quotation-nested-name text-[13px] font-semibold leading-snug text-neutral-900">
+                                            {row.name}
+                                          </div>
+                                          {row.description &&
+                                          row.description !== row.name ? (
+                                            <div className="quotation-nested-text mt-1 text-[12px] leading-snug text-neutral-600">
+                                              {row.description}
+                                            </div>
+                                          ) : null}
+                                          <div className="quotation-nested-meta mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] text-neutral-500">
+                                            {row.warranty ? (
+                                              <span className="quotation-nested-meta-bit">
+                                                Warranty {row.warranty}
+                                              </span>
+                                            ) : null}
+                                            <span className="quotation-nested-meta-bit">
+                                              Price ₹{" "}
+                                              {Number(row.price || 0).toLocaleString(
+                                                "en-IN"
+                                              )}
+                                            </span>
+                                          </div>
+                                        </div>
+                                        {row.imageUrl ? (
+                                          <div className="quotation-nested-thumb-wrap shrink-0 self-center">
+                                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                                            <img
+                                              src={designAssetUrl(row.imageUrl)}
+                                              alt=""
+                                              className="quotation-nested-thumb h-12 w-12 rounded border border-neutral-200 object-cover"
+                                            />
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="font-medium text-neutral-900">
+                                  {item.name || item.description || "Item"}
+                                </span>
+                              )}
+                            </td>
+                            <td className="quotation-image-cell w-[150px] border border-neutral-300 p-2 align-middle">
+                              {item.imageUrl ? (
+                                <div className="quotation-image-wrap mx-auto h-28 w-28 overflow-hidden rounded border border-neutral-200 bg-neutral-50">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={designAssetUrl(item.imageUrl)}
+                                    alt={item.name || item.description || "Item"}
+                                    className="quotation-item-image h-full w-full object-cover"
+                                  />
+                                </div>
+                              ) : (
+                                <span className="block text-center text-neutral-400">
+                                  —
+                                </span>
+                              )}
+                            </td>
+                            <td className="border border-neutral-300 px-3 py-2.5 align-middle text-center">
+                              {item.uom}
+                            </td>
+                            <td className="border border-neutral-300 px-3 py-2.5 align-middle text-center">
+                              {nested.length > 0
+                                ? `total ${Math.round(lineTotal).toLocaleString("en-IN")}`
+                                : `₹ ${item.unitPrice.toLocaleString("en-IN")}`}
+                            </td>
+                            <td className="border border-neutral-300 px-3 py-2.5 align-middle text-center">
+                              {item.qty}
+                            </td>
+                            <td className="border border-neutral-300 px-3 py-2.5 text-right align-middle font-semibold">
+                              ₹ {Math.round(lineTotal).toLocaleString("en-IN")}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
+          {items.length === 0 ? (
+            <div className="overflow-hidden rounded-sm border border-neutral-900">
+              <p className="px-3 py-8 text-center text-sm text-neutral-400">
+                No items yet
+              </p>
+            </div>
+          ) : null}
         </div>
       );
     } else if (block.type === "summary") {
@@ -1316,46 +1506,107 @@ export default function MakerLayoutCanvas({
                 <tr className="bg-neutral-900 text-[11px] font-semibold uppercase tracking-wide text-white">
                   <th className="border border-neutral-900 px-3 py-2.5">S.No</th>
                   <th className="border border-neutral-900 px-3 py-2.5">Name</th>
-                  <th className="border border-neutral-900 px-3 py-2.5">Quantity</th>
-                  <th className="border border-neutral-900 px-3 py-2.5">Price</th>
-                  <th className="border border-neutral-900 px-3 py-2.5">Discount</th>
+                  <th className="border border-neutral-900 px-3 py-2.5 text-center">
+                    Quantity
+                  </th>
+                  <th className="border border-neutral-900 px-3 py-2.5 text-center">
+                    Price
+                  </th>
+                  <th className="border border-neutral-900 px-3 py-2.5 text-center">
+                    Discount
+                  </th>
                   <th className="border border-neutral-900 px-3 py-2.5 text-right">
                     Total
                   </th>
                 </tr>
               </thead>
               <tbody>
-                {items.map((item, idx) => (
-                  <tr
-                    key={item.id}
-                    className={idx % 2 === 0 ? "bg-white" : "bg-neutral-50"}
-                  >
-                    <td className="border border-neutral-300 px-3 py-2 text-neutral-600">
-                      {idx + 1}
-                    </td>
-                    <td className="border border-neutral-300 px-3 py-2">
-                      {item.name || item.description || "Item"}
-                    </td>
-                    <td className="border border-neutral-300 px-3 py-2">
-                      {item.qty}
-                    </td>
-                    <td className="border border-neutral-300 px-3 py-2">
-                      ₹ {item.unitPrice.toLocaleString("en-IN")}
-                    </td>
-                    <td className="border border-neutral-300 px-3 py-2">—</td>
-                    <td className="border border-neutral-300 px-3 py-2 text-right">
-                      ₹ {(item.qty * item.unitPrice).toLocaleString("en-IN")}
-                    </td>
-                  </tr>
-                ))}
+                {items.map((item, idx) => {
+                  const nested =
+                    item.isCatalogPackage ||
+                    (Array.isArray(item.descriptionItems) &&
+                      item.descriptionItems.length > 0)
+                      ? item.descriptionItems || []
+                      : [];
+                  const lineTotal = item.qty * item.unitPrice;
+                  return (
+                    <Fragment key={item.id}>
+                      <tr
+                        className={
+                          idx % 2 === 0 ? "bg-white" : "bg-neutral-50"
+                        }
+                      >
+                        <td className="border border-neutral-300 px-3 py-2.5 align-middle text-neutral-600">
+                          {idx + 1}
+                        </td>
+                        <td className="border border-neutral-300 px-3 py-2.5 align-middle font-semibold text-neutral-900">
+                          {item.name || item.description || "Item"}
+                          {item.model ? (
+                            <span className="ml-1.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
+                              · Model {item.model}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="border border-neutral-300 px-3 py-2.5 align-middle text-center">
+                          {item.qty}
+                        </td>
+                        <td className="border border-neutral-300 px-3 py-2.5 align-middle text-center">
+                          ₹ {item.unitPrice.toLocaleString("en-IN")}
+                        </td>
+                        <td className="border border-neutral-300 px-3 py-2.5 align-middle text-center">
+                          —
+                        </td>
+                        <td className="border border-neutral-300 px-3 py-2.5 align-middle text-right font-semibold">
+                          ₹ {Math.round(lineTotal).toLocaleString("en-IN")}
+                        </td>
+                      </tr>
+                      {nested.map((row, rowIdx) => {
+                        const nestedPrice = Number(row.price) || 0;
+                        const nestedTotal = nestedPrice * (item.qty || 1);
+                        return (
+                          <tr
+                            key={row.id || `${item.id}-sum-${rowIdx}`}
+                            className="quotation-summary-breakdown bg-[#faf8f4]"
+                          >
+                            <td className="border border-neutral-300 px-3 py-2 align-middle text-center text-[11px] text-neutral-500">
+                              {idx + 1}.{rowIdx + 1}
+                            </td>
+                            <td className="border border-neutral-300 px-3 py-2 align-middle pl-6 text-[12px] text-neutral-700">
+                              <span className="font-medium text-neutral-800">
+                                {row.name || "Item"}
+                              </span>
+                              {row.warranty ? (
+                                <span className="ml-2 text-[11px] text-neutral-500">
+                                  Warranty {row.warranty}
+                                </span>
+                              ) : null}
+                            </td>
+                            <td className="border border-neutral-300 px-3 py-2 align-middle text-center text-[12px] text-neutral-600">
+                              {item.qty}
+                            </td>
+                            <td className="border border-neutral-300 px-3 py-2 align-middle text-center text-[12px] text-neutral-600">
+                              ₹ {nestedPrice.toLocaleString("en-IN")}
+                            </td>
+                            <td className="border border-neutral-300 px-3 py-2 align-middle text-center text-neutral-400">
+                              —
+                            </td>
+                            <td className="border border-neutral-300 px-3 py-2 align-middle text-right text-[12px] text-neutral-700">
+                              ₹ {Math.round(nestedTotal).toLocaleString("en-IN")}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </Fragment>
+                  );
+                })}
                 <tr className="bg-neutral-100">
                   <td
                     colSpan={5}
-                    className="border border-neutral-300 px-3 py-2.5 text-right font-semibold text-neutral-900"
+                    className="border border-neutral-300 px-3 py-2.5 align-middle text-right font-semibold text-neutral-900"
                   >
                     Final Total
                   </td>
-                  <td className="border border-neutral-300 px-3 py-2.5 text-right font-semibold text-neutral-900">
+                  <td className="border border-neutral-300 px-3 py-2.5 align-middle text-right font-semibold text-neutral-900">
                     ₹ {Math.round(itemsTotal).toLocaleString("en-IN")}
                   </td>
                 </tr>
@@ -1681,7 +1932,7 @@ export default function MakerLayoutCanvas({
   return (
     <div
       ref={canvasRef}
-      className="quotation-print-sheet relative mx-auto min-h-[720px] w-full max-w-[860px] bg-white p-6 shadow-sm print:mx-0 print:min-h-0 print:max-w-none print:p-0 print:shadow-none sm:p-10"
+      className="quotation-print-sheet relative mx-auto flex min-h-[1123px] w-full max-w-[860px] flex-col bg-white p-6 shadow-sm print:mx-0 print:min-h-[1123px] print:max-w-none print:p-0 print:shadow-none sm:p-10"
       onClick={() => {
         setSelectedId(null);
       }}
@@ -1716,8 +1967,8 @@ export default function MakerLayoutCanvas({
         </p>
       ) : null}
 
-      {/* Document end footer */}
-      <footer className="quotation-doc-footer mt-8 border-t-2 border-neutral-900 pt-4">
+      {/* Document end footer — pinned to bottom of page */}
+      <footer className="quotation-doc-footer mt-auto border-t-2 border-neutral-900 pt-4">
         <p className="text-center text-sm font-semibold tracking-[0.14em] text-neutral-900">
           Thank you for choosing Santoshi Interiors
         </p>
@@ -1730,6 +1981,9 @@ export default function MakerLayoutCanvas({
         </p>
         <p className="mt-1 text-center text-[10px] uppercase tracking-[0.2em] text-neutral-500">
           Design · Build · Inspire
+        </p>
+        <p className="quotation-system-generated mt-2.5 text-center text-[10px] italic tracking-wide text-neutral-400">
+          This is a system generated quotation
         </p>
       </footer>
 
