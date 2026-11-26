@@ -433,17 +433,26 @@ const PRINT_STYLES = `
   .quotation-terms .quotation-richtext-body,
   .quotation-terms [contenteditable],
   .quotation-richtext-body {
-    padding: 10px 14px 14px 14px !important;
-    font-size: 11.5px !important;
-    line-height: 1.55 !important;
+    padding: 8px 12px 12px 12px !important;
+    font-size: 11px !important;
+    line-height: 1.5 !important;
     color: #171717 !important;
     letter-spacing: 0.01em !important;
-    word-spacing: 0.04em !important;
+    word-spacing: normal !important;
   }
   .quotation-terms p,
   .quotation-richtext-body p {
-    margin: 0 0 8px 0 !important;
+    display: block !important;
+    margin: 0 0 7px 0 !important;
+    padding: 0 !important;
     letter-spacing: 0.01em !important;
+    line-height: 1.5 !important;
+    text-align: left !important;
+  }
+  .quotation-terms p strong,
+  .quotation-richtext-body p strong {
+    display: inline !important;
+    font-weight: 700 !important;
   }
   .quotation-terms ol,
   .quotation-terms ul,
@@ -457,36 +466,54 @@ const PRINT_STYLES = `
   .quotation-terms .quotation-terms-list,
   .quotation-richtext-body .quotation-terms-list {
     display: block !important;
+    width: 100% !important;
     margin: 0 !important;
     padding: 0 !important;
     list-style: none !important;
   }
+  /* Block + absolute bullet — flex breaks contenteditable spans in PDF */
   .quotation-terms-list > li,
   .quotation-terms li,
   .quotation-richtext-body li {
-    display: flex !important;
-    align-items: flex-start !important;
-    gap: 10px !important;
-    margin: 0 0 9px 0 !important;
-    padding: 0 !important;
+    display: block !important;
+    position: relative !important;
+    width: 100% !important;
+    margin: 0 0 7px 0 !important;
+    padding: 0 0 0 14px !important;
     list-style: none !important;
-    line-height: 1.55 !important;
+    line-height: 1.5 !important;
     letter-spacing: 0.01em !important;
+    text-align: left !important;
+    float: none !important;
   }
   .quotation-terms-list .terms-bullet,
   .quotation-terms .terms-bullet {
-    flex: 0 0 12px !important;
+    position: absolute !important;
+    left: 0 !important;
+    top: 0 !important;
+    display: inline !important;
     width: 12px !important;
-    text-align: center !important;
-    font-size: 14px !important;
-    line-height: 1.55 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    float: none !important;
+    flex: none !important;
+    text-align: left !important;
+    font-size: 12px !important;
+    line-height: 1.5 !important;
     color: #171717 !important;
   }
   .quotation-terms-list .terms-text,
   .quotation-terms .terms-text {
-    flex: 1 1 auto !important;
-    min-width: 0 !important;
-    display: block !important;
+    display: inline !important;
+    width: auto !important;
+    max-width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    float: none !important;
+    flex: none !important;
+    white-space: normal !important;
+    word-break: normal !important;
+    overflow-wrap: anywhere !important;
   }
   .grid { display: grid; }
   .grid-cols-1 { grid-template-columns: repeat(1, minmax(0, 1fr)); }
@@ -1191,6 +1218,84 @@ function flattenHeadingInputs(root: ParentNode) {
   });
 }
 
+/**
+ * Rebuild terms markup for PDF: contenteditable often splits text into many spans,
+ * and flex layout then sprays those fragments across the page.
+ */
+function normalizeTermsForPrint(root: ParentNode) {
+  const doc = root instanceof Document ? root : root.ownerDocument!;
+  const termsRoots = root.querySelectorAll(".quotation-terms, .quotation-terms-list");
+  if (!termsRoots.length) return;
+
+  root.querySelectorAll(".quotation-terms li, .quotation-terms-list > li").forEach((node) => {
+    const li = node as HTMLElement;
+    const bulletEl = li.querySelector(".terms-bullet");
+    const textEl = li.querySelector(".terms-text");
+    const mark = (bulletEl?.textContent || "•").replace(/\s+/g, " ").trim() || "•";
+    let body = "";
+    if (textEl) {
+      body = (textEl.textContent || "").replace(/\s+/g, " ").trim();
+    } else {
+      const clone = li.cloneNode(true) as HTMLElement;
+      clone.querySelectorAll(".terms-bullet").forEach((b) => b.remove());
+      body = (clone.textContent || "")
+        .replace(/^[\s•·▪◦●]+/, "")
+        .replace(/\s+/g, " ")
+        .trim();
+    }
+    li.innerHTML = "";
+    li.style.display = "block";
+    li.style.position = "relative";
+    li.style.paddingLeft = "14px";
+    li.style.margin = "0 0 7px 0";
+    const b = doc.createElement("span");
+    b.className = "terms-bullet";
+    b.textContent = mark;
+    const t = doc.createElement("span");
+    t.className = "terms-text";
+    t.textContent = body;
+    li.appendChild(b);
+    li.appendChild(t);
+  });
+
+  root.querySelectorAll(".quotation-terms p, .quotation-terms .quotation-richtext-body p").forEach((node) => {
+    const p = node as HTMLElement;
+    const strong = p.querySelector("strong");
+    const full = (p.textContent || "").replace(/\s+/g, " ").trim();
+    if (!full) {
+      p.remove();
+      return;
+    }
+    p.innerHTML = "";
+    p.style.display = "block";
+    p.style.margin = "0 0 7px 0";
+    if (strong) {
+      const label = (strong.textContent || "").replace(/\s+/g, " ").trim();
+      const rest = full.startsWith(label)
+        ? full.slice(label.length).trim()
+        : full.replace(label, "").trim();
+      const s = doc.createElement("strong");
+      s.textContent = label;
+      p.appendChild(s);
+      if (rest) p.appendChild(doc.createTextNode(` ${rest}`));
+    } else {
+      p.textContent = full;
+    }
+  });
+
+  // Drop a redundant in-body "Terms and conditions" title under the section heading
+  root.querySelectorAll(".quotation-terms .quotation-richtext-body > p:first-child").forEach((node) => {
+    const text = (node.textContent || "").replace(/\s+/g, " ").trim().toLowerCase();
+    if (
+      text === "terms and conditions" ||
+      text === "terms & conditions" ||
+      text === "terms and condition"
+    ) {
+      node.remove();
+    }
+  });
+}
+
 async function preparePrintClone() {
   const sheet = document.querySelector(".quotation-print-sheet");
   if (!sheet) return null;
@@ -1200,6 +1305,7 @@ async function preparePrintClone() {
   stripEditorChrome(clone);
   flattenPaymentPlanInputs(clone);
   flattenHeadingInputs(clone);
+  normalizeTermsForPrint(clone);
   // Footer is stamped at the bottom of the last PDF page — omit from canvas
   clone
     .querySelectorAll(".quotation-print-page-footer, .quotation-doc-footer")
@@ -1445,6 +1551,33 @@ export async function buildQuotationPdf(
     .quotation-closing-block .quotation-terms {
       break-inside: avoid !important;
       page-break-inside: avoid !important;
+    }
+    .quotation-terms li,
+    .quotation-terms-list > li {
+      display: block !important;
+      position: relative !important;
+      padding-left: 14px !important;
+      margin: 0 0 7px 0 !important;
+      float: none !important;
+    }
+    .quotation-terms .terms-bullet {
+      position: absolute !important;
+      left: 0 !important;
+      top: 0 !important;
+      display: inline !important;
+      float: none !important;
+    }
+    .quotation-terms .terms-text {
+      display: inline !important;
+      float: none !important;
+      white-space: normal !important;
+    }
+    .quotation-terms p {
+      display: block !important;
+      margin: 0 0 7px 0 !important;
+    }
+    .quotation-terms p strong {
+      display: inline !important;
     }
     .quotation-print-sheet {
       width: 794px !important;
