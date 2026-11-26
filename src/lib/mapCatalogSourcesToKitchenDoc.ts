@@ -47,13 +47,104 @@ export type QuotationCatalogLike = {
   description?: string;
   model?: string;
   coverImage?: string | null;
+  collectionId?: string | null;
+  collectionName?: string;
+  /** Banner from the parent QuotationCatalogCollection (enriched client-side). */
+  collectionCoverImage?: string | null;
   catalogItems?: QuotationCatalogItemLike[];
   items?: QuotationCatalogItemLike[] | number;
 };
 
+export type QuotationCollectionLike = {
+  id?: string;
+  name?: string;
+  description?: string;
+  coverImage?: string | null;
+  sortOrder?: number;
+};
+
 /** One quotation catalog per table page (description lists its items). */
 const CATALOGS_PER_PAGE = 1;
+const UNASSIGNED_KEY = "__none__";
 const VARIANTS: CatalogPageVariant[] = ["green", "yellow", "yellow", "blue", "blue", "blue", "blue"];
+
+export function enrichCatalogsWithCollections(
+  catalogs: QuotationCatalogLike[],
+  collections: QuotationCollectionLike[] = []
+): QuotationCatalogLike[] {
+  const byId = new Map(
+    collections
+      .filter((c) => c?.id)
+      .map((c) => [String(c.id), c] as const)
+  );
+  return catalogs.map((catalog) => {
+    const collectionId = String(catalog.collectionId || "").trim() || null;
+    const col = collectionId ? byId.get(collectionId) : undefined;
+    return {
+      ...catalog,
+      collectionId,
+      collectionName:
+        String(catalog.collectionName || "").trim() ||
+        String(col?.name || "").trim() ||
+        "",
+      collectionCoverImage:
+        catalog.collectionCoverImage || col?.coverImage || null,
+    };
+  });
+}
+
+function collectionKey(catalog: QuotationCatalogLike) {
+  return String(catalog.collectionId || "").trim() || UNASSIGNED_KEY;
+}
+
+function collectionLabel(catalog: QuotationCatalogLike) {
+  return String(catalog.collectionName || "").trim() || "Unassigned";
+}
+
+export type CatalogCollectionGroup = {
+  key: string;
+  label: string;
+  coverImage?: string | null;
+  catalogs: QuotationCatalogLike[];
+};
+
+/** Group catalogs under their collection (Unassigned last). */
+export function groupCatalogsByCollection(
+  catalogs: QuotationCatalogLike[]
+): CatalogCollectionGroup[] {
+  const groups = new Map<string, QuotationCatalogLike[]>();
+  const order: string[] = [];
+  for (const catalog of catalogs) {
+    const key = collectionKey(catalog);
+    if (!groups.has(key)) {
+      groups.set(key, []);
+      order.push(key);
+    }
+    groups.get(key)!.push(catalog);
+  }
+  order.sort((a, b) => {
+    if (a === UNASSIGNED_KEY) return 1;
+    if (b === UNASSIGNED_KEY) return -1;
+    return collectionLabel(groups.get(a)![0]).localeCompare(
+      collectionLabel(groups.get(b)![0])
+    );
+  });
+  return order.map((key) => {
+    const list = groups.get(key) || [];
+    const first = list[0];
+    return {
+      key,
+      label: key === UNASSIGNED_KEY ? "Unassigned" : collectionLabel(first),
+      coverImage: first?.collectionCoverImage || null,
+      catalogs: list,
+    };
+  });
+}
+
+/** Flat list sorted collection-wise (for Load all / default import). */
+export function sortCatalogsByCollection(catalogs: QuotationCatalogLike[]) {
+  return groupCatalogsByCollection(catalogs).flatMap((g) => g.catalogs);
+}
 
 function formatRate(price: number | string | undefined, uom?: string) {
   const n = typeof price === "number" ? price : Number(price);
@@ -139,6 +230,32 @@ function catalogToRow(
   };
 }
 
+/** Split "Kitchen Collection" → title KITCHEN + subtitle KITCHEN COLLECTION. */
+export function collectionBannerTitles(collectionName: string) {
+  const full = String(collectionName || "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .toUpperCase();
+  if (!full || full === "UNASSIGNED") {
+    return {
+      bannerTitle: "CATALOG",
+      bannerSubtitle: "COLLECTION",
+    };
+  }
+  const withoutCollection = full
+    .replace(/\bCOLLECTIONS?\b/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const shortTitle = (withoutCollection.split(" ")[0] || full).trim() || full;
+  const subtitle = /\bCOLLECTION\b/.test(full)
+    ? full
+    : `${withoutCollection || full} COLLECTION`;
+  return {
+    bannerTitle: shortTitle,
+    bannerSubtitle: subtitle,
+  };
+}
+
 function chunkCatalogsIntoPages(catalogs: QuotationCatalogLike[]): {
   pages: CatalogTablePage[];
   rows: CatalogRow[];
@@ -147,22 +264,48 @@ function chunkCatalogsIntoPages(catalogs: QuotationCatalogLike[]): {
   const rows: CatalogRow[] = [];
   if (!catalogs.length) {
     const pageId = catalogId();
-    pages.push({ id: pageId, variant: "green", showIntro: true });
+    pages.push({ id: pageId, variant: "green", showIntro: false, kind: "table" });
     return { pages, rows };
   }
 
-  for (let i = 0; i < catalogs.length; i += CATALOGS_PER_PAGE) {
-    const slice = catalogs.slice(i, i + CATALOGS_PER_PAGE);
-    const pageIndex = pages.length;
-    const pageId = catalogId();
+  const groups = groupCatalogsByCollection(catalogs);
+  let sr = 0;
+  let tablePageIndex = 0;
+  for (const group of groups) {
+    const { bannerTitle, bannerSubtitle } = collectionBannerTitles(group.label);
+    const bannerImageUrl =
+      designAssetUrl(group.coverImage || "") ||
+      designAssetUrl(group.catalogs[0]?.coverImage || "") ||
+      "";
+    // Full-bleed collection banner (same layout as document cover)
     pages.push({
-      id: pageId,
-      variant: VARIANTS[Math.min(pageIndex, VARIANTS.length - 1)] || "yellow",
-      showIntro: pageIndex === 0,
+      id: catalogId(),
+      kind: "banner",
+      variant: "green",
+      showIntro: false,
+      bannerTitle,
+      bannerSubtitle,
+      bannerImageUrl: bannerImageUrl || undefined,
+      collectionId: group.key === UNASSIGNED_KEY ? null : group.key,
     });
-    slice.forEach((catalog, idx) => {
-      rows.push(catalogToRow(catalog, pageId, i + idx + 1));
-    });
+
+    for (let i = 0; i < group.catalogs.length; i += CATALOGS_PER_PAGE) {
+      const slice = group.catalogs.slice(i, i + CATALOGS_PER_PAGE);
+      const pageId = catalogId();
+      pages.push({
+        id: pageId,
+        kind: "table",
+        variant:
+          VARIANTS[Math.min(tablePageIndex, VARIANTS.length - 1)] || "yellow",
+        showIntro: false,
+        collectionId: group.key === UNASSIGNED_KEY ? null : group.key,
+      });
+      tablePageIndex += 1;
+      slice.forEach((catalog) => {
+        sr += 1;
+        rows.push(catalogToRow(catalog, pageId, sr));
+      });
+    }
   }
 
   return { pages, rows: renumberCatalogRows(rows) };
@@ -228,21 +371,39 @@ export function extractQuotationItems(catalog: QuotationCatalogLike | null | und
 
 /**
  * Replace PDF table with quotation catalog rows.
+ * Catalogs are ordered collection-wise; each collection’s first page shows a banner.
  * Each catalog = one row; Description lists that catalog’s items.
  */
 export function applyQuotationCatalogsToDoc(
   doc: KitchenCatalogDoc,
-  catalogs: QuotationCatalogLike[]
+  catalogs: QuotationCatalogLike[],
+  collections: QuotationCollectionLike[] = []
 ): KitchenCatalogDoc {
-  const list = catalogs.filter(Boolean);
+  const list = sortCatalogsByCollection(
+    enrichCatalogsWithCollections(catalogs.filter(Boolean), collections)
+  );
+  const groups = groupCatalogsByCollection(list);
   const { pages, rows } = chunkCatalogsIntoPages(list);
   const first = list[0];
   const name = String(first?.name || "").trim();
   const description = String(first?.description || "").trim();
-  const label =
-    list.length > 1
-      ? `Quotation catalogs · ${list.length}`
-      : name || "Quotation catalog";
+  const firstGroup = groups[0];
+  const collectionTitle = firstGroup?.label || "";
+  const multiCollection = groups.length > 1;
+  const multiCatalog = list.length > 1;
+  const label = multiCollection
+    ? `Collections · ${groups.length} · ${list.length} catalog(s)`
+    : multiCatalog
+      ? `${collectionTitle || "Collection"} · ${list.length} catalog(s)`
+      : name || collectionTitle || "Quotation catalog";
+
+  const { bannerTitle, bannerSubtitle } = collectionBannerTitles(
+    multiCollection ? "Catalog Collections" : collectionTitle || name || "Collection"
+  );
+
+  const collectionCover =
+    designAssetUrl(firstGroup?.coverImage || first?.collectionCoverImage || "") ||
+    "";
 
   return {
     ...doc,
@@ -252,20 +413,14 @@ export function applyQuotationCatalogsToDoc(
       quotationCatalogId: first?.id ? String(first.id) : undefined,
       label,
     },
-    coverTitle: doc.coverTitle || "CATALOG",
-    coverSubtitle:
-      list.length === 1 && name
-        ? name.toUpperCase()
-        : list.length > 1
-          ? "QUOTATION CATALOGS"
-          : doc.coverSubtitle,
-    sectionBanner:
-      list.length === 1 && name
-        ? name.toUpperCase()
-        : list.length > 1
-          ? "QUOTATION CATALOGS"
-          : doc.sectionBanner,
-    sectionTag: "QUOTATION CATALOG",
+    // Collection banner pages already use the split cover layout — hide the
+    // extra document cover so users don't see two identical banners.
+    showCover: false,
+    coverTitle: bannerTitle,
+    coverSubtitle: bannerSubtitle,
+    coverHeroUrl: collectionCover || doc.coverHeroUrl || "",
+    sectionBanner: bannerSubtitle || doc.sectionBanner,
+    sectionTag: multiCollection ? "COLLECTIONS" : "COLLECTION",
     closingBody: description || doc.closingBody,
     pages,
     rows,

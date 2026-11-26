@@ -52,6 +52,45 @@ const PRINT_STYLES = `
     background: #000 !important;
     color: #fff;
   }
+  /* Full-bleed collection banner (no black side panel) */
+  .catalog-collection-banner {
+    display: block !important;
+    position: relative !important;
+    background: #111 !important;
+    color: #fff;
+    min-height: 210mm;
+    overflow: hidden;
+  }
+  .catalog-collection-banner .collection-banner-hero {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: center;
+  }
+  .catalog-collection-banner .collection-banner-shade {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 55%;
+    background: linear-gradient(
+      90deg,
+      rgba(0, 0, 0, 0.55),
+      rgba(0, 0, 0, 0.25),
+      transparent
+    ) !important;
+    z-index: 1;
+  }
+  .catalog-collection-banner .collection-banner-copy {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: 48%;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 18mm 14mm;
+    z-index: 2;
+  }
   .catalog-cover-left {
     display: flex;
     flex-direction: column;

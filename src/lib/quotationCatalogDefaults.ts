@@ -68,6 +68,17 @@ export type CatalogItemBom = {
   machines: BomLine[];
 };
 
+export type CatalogCollectionRecord = {
+  id: string;
+  name: string;
+  description?: string;
+  coverImage?: string;
+  sortOrder?: number;
+  catalogCount?: number;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 export type CatalogRecord = {
   id: string;
   name: string;
@@ -86,6 +97,8 @@ export type CatalogRecord = {
   discountUnit?: "%" | "INR";
   tax?: string;
   hsnCode?: string;
+  collectionId?: string | null;
+  collectionName?: string;
   catalogItems?: CatalogItem[];
   createdAt?: string;
   updatedAt?: string;
@@ -110,6 +123,7 @@ export type QuotationCatalogSettings = {
   catalogs: CatalogRecord[];
   categories: CategoryRecord[];
   uoms: UomRecord[];
+  collections?: CatalogCollectionRecord[];
 };
 
 export const QUOTATION_CATALOGS_KEY = "quotation-catalogs";
@@ -318,7 +332,24 @@ function normalizeCatalogRecord(c: Partial<CatalogRecord> & { id?: string }): Ca
     discountUnit: normalizeUnit(c.discountUnit),
     tax: String(c.tax || ""),
     hsnCode: String(c.hsnCode || ""),
+    collectionId: c.collectionId || null,
+    collectionName: String(c.collectionName || ""),
     catalogItems,
+    createdAt: c.createdAt ? String(c.createdAt) : undefined,
+    updatedAt: c.updatedAt ? String(c.updatedAt) : undefined,
+  };
+}
+
+function normalizeCollectionRecord(
+  c: Partial<CatalogCollectionRecord> & { id?: string }
+): CatalogCollectionRecord {
+  return {
+    id: String(c.id || `qcc-${Date.now()}`),
+    name: String(c.name || "Untitled collection"),
+    description: String(c.description || ""),
+    coverImage: c.coverImage || undefined,
+    sortOrder: Number(c.sortOrder) || 0,
+    catalogCount: Number(c.catalogCount) || 0,
     createdAt: c.createdAt ? String(c.createdAt) : undefined,
     updatedAt: c.updatedAt ? String(c.updatedAt) : undefined,
   };
@@ -389,7 +420,11 @@ export function normalizeCatalogSettings(
         ? defaultQuotationCatalogSettings.uoms
         : [];
 
-  return { catalogs, categories, uoms };
+  const collections = Array.isArray(value.collections)
+    ? value.collections.map((c) => normalizeCollectionRecord(c))
+    : [];
+
+  return { catalogs, categories, uoms, collections };
 }
 
 function matchCatalog(

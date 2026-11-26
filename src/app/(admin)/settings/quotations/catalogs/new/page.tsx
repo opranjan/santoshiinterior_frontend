@@ -1,6 +1,6 @@
 import CatalogFormPage from "@/components/settings/CatalogFormPage";
 import { Metadata } from "next";
-import React from "react";
+import React, { Suspense } from "react";
 
 export const metadata: Metadata = {
   title: "Create Catalog",
@@ -10,7 +10,9 @@ export const metadata: Metadata = {
 export default function Page() {
   return (
     <div className="vendor-form">
-      <CatalogFormPage />
+      <Suspense fallback={<div className="p-6 text-sm text-gray-500">Loading…</div>}>
+        <CatalogFormPage />
+      </Suspense>
     </div>
   );
 }

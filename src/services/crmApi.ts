@@ -2768,10 +2768,22 @@ export const settingsApi = {
     api.put<SettingDto>("/settings/quotation-settings", { value }),
 };
 
+export type QuotationCatalogCollectionDto = {
+  id: string;
+  name: string;
+  description?: string;
+  coverImage?: string;
+  sortOrder?: number;
+  catalogCount?: number;
+  createdAt?: string;
+  updatedAt?: string;
+};
+
 export type QuotationCatalogBundle = {
   catalogs: Array<Record<string, unknown>>;
   categories: Array<Record<string, unknown>>;
   uoms: Array<Record<string, unknown>>;
+  collections?: QuotationCatalogCollectionDto[];
 };
 
 export const quotationCatalogsApi = {
@@ -2779,6 +2791,46 @@ export const quotationCatalogsApi = {
     api.get<QuotationCatalogBundle>("/quotation-catalogs/bundle"),
   saveBundle: (value: unknown) =>
     api.put<QuotationCatalogBundle>("/quotation-catalogs/bundle", value),
+  createCollection: (body: unknown) =>
+    api.post<QuotationCatalogCollectionDto>(
+      "/quotation-catalogs/collections",
+      body
+    ),
+  updateCollection: (id: string, body: unknown) =>
+    api.put<QuotationCatalogCollectionDto>(
+      `/quotation-catalogs/collections/${id}`,
+      body
+    ),
+  removeCollection: (id: string) =>
+    api.delete<{ id: string }>(`/quotation-catalogs/collections/${id}`),
+  uploadCollectionImage: async (collectionId: string, file: File) => {
+    const { tokenStorage } = await import("@/lib/auth");
+    const base = (
+      process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"
+    ).replace(/\/$/, "");
+    const token = tokenStorage.getAccessToken();
+    const form = new FormData();
+    form.append("image", file);
+    const res = await fetch(
+      `${base}/quotation-catalogs/collections/${collectionId}/image`,
+      {
+        method: "POST",
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+        body: form,
+      }
+    );
+    const text = await res.text();
+    const payload = text ? JSON.parse(text) : null;
+    if (!res.ok) {
+      throw new Error(
+        payload?.error?.message || payload?.message || "Banner upload failed"
+      );
+    }
+    return payload.data as {
+      url: string;
+      collection?: QuotationCatalogCollectionDto;
+    };
+  },
   get: (id: string) =>
     api.get<Record<string, unknown>>(`/quotation-catalogs/${id}`),
   create: (body: unknown) =>

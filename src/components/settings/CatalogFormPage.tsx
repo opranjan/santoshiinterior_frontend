@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import React, { useEffect, useState } from "react";
 import Label from "@/components/form/Label";
 import { ApiError } from "@/lib/api";
@@ -29,6 +29,8 @@ type Props = {
 
 export default function CatalogFormPage({ catalogId }: Props) {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const collectionIdParam = (searchParams.get("collectionId") || "").trim();
   const editing = Boolean(catalogId);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -38,7 +40,9 @@ export default function CatalogFormPage({ catalogId }: Props) {
     catalogs: [],
     categories: [],
     uoms: [],
+    collections: [],
   });
+  const [formCollectionId, setFormCollectionId] = useState("");
 
   const [formName, setFormName] = useState("");
   const [formDescription, setFormDescription] = useState("");
@@ -70,12 +74,14 @@ export default function CatalogFormPage({ catalogId }: Props) {
           setFormModel(row.model || "");
           setFormCoverImage(row.coverImage || "");
           setFormStatus(row.status || "ACTIVE");
+          setFormCollectionId(row.collectionId || "");
         } else {
           const year = new Date().getFullYear();
           const seq = String(normalized.catalogs.length + 1).padStart(3, "0");
           setFormCode(`CAT-${year}-${seq}`);
           setFormModel("");
           setFormStatus("ACTIVE");
+          setFormCollectionId(collectionIdParam);
         }
       } catch (err) {
         if (!cancelled) {
@@ -88,7 +94,7 @@ export default function CatalogFormPage({ catalogId }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [catalogId]);
+  }, [catalogId, collectionIdParam]);
 
   const onPickCoverImage = async (file: File | null) => {
     if (!file) return;
@@ -140,32 +146,15 @@ export default function CatalogFormPage({ catalogId }: Props) {
           ? undefined
           : formCoverImage.trim() || undefined,
         status: formStatus,
+        collectionId: formCollectionId.trim() || null,
       };
-      let nextCatalogs = catalogId
-        ? bundle.catalogs.map((c) =>
-            c.id === catalogId ? { ...c, ...fields } : c
-          )
-        : [
-            {
-              id: `cat-${Date.now()}`,
-              items: 0,
-              catalogItems: [],
-              category: "",
-              margin: 0,
-              marginUnit: "%" as const,
-              discount: 0,
-              discountUnit: "%" as const,
-              tax: "",
-              hsnCode: "",
-              ...fields,
-            },
-            ...bundle.catalogs,
-          ];
-      const createdId = catalogId || nextCatalogs[0]?.id || null;
-      await quotationCatalogsApi.saveBundle({
-        ...bundle,
-        catalogs: nextCatalogs,
-      });
+      let createdId = catalogId || null;
+      if (catalogId) {
+        await quotationCatalogsApi.update(catalogId, fields);
+      } else {
+        const created = await quotationCatalogsApi.create(fields);
+        createdId = String((created as { id?: string })?.id || "");
+      }
       if (!catalogId && pendingCoverFile && createdId) {
         try {
           setCoverUploading(true);
@@ -174,12 +163,8 @@ export default function CatalogFormPage({ catalogId }: Props) {
             pendingCoverFile
           );
           if (saved?.url) {
-            nextCatalogs = nextCatalogs.map((c) =>
-              c.id === createdId ? { ...c, coverImage: saved.url } : c
-            );
-            await quotationCatalogsApi.saveBundle({
-              ...bundle,
-              catalogs: nextCatalogs,
+            await quotationCatalogsApi.update(createdId, {
+              coverImage: saved.url,
             });
           }
         } finally {
@@ -333,6 +318,21 @@ export default function CatalogFormPage({ catalogId }: Props) {
                       </svg>
                     </button>
                   </div>
+                </div>
+                <div>
+                  <Label>Collection</Label>
+                  <select
+                    value={formCollectionId}
+                    onChange={(e) => setFormCollectionId(e.target.value)}
+                    className={fieldClass}
+                  >
+                    <option value="">No collection</option>
+                    {(bundle.collections || []).map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <Label>Model / Series</Label>

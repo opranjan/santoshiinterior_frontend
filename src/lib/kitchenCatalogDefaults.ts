@@ -10,6 +10,23 @@ export type CatalogTablePage = {
   id: string;
   variant: CatalogPageVariant;
   showIntro: boolean;
+  /**
+   * `banner` = full split cover for a collection (black title + hero image).
+   * Default / `table` = material sheet with catalog rows.
+   */
+  kind?: "table" | "banner";
+  /** Per-page gold-bar title (legacy table intro). Falls back to doc.sectionBanner. */
+  introTitle?: string;
+  /** Per-page tag under the gold bar. Falls back to doc.sectionTag. */
+  introTag?: string;
+  /** Large white title on collection banner pages (e.g. KITCHEN). */
+  bannerTitle?: string;
+  /** Gold subtitle on collection banner pages (e.g. KITCHEN COLLECTION). */
+  bannerSubtitle?: string;
+  /** Hero image on the right of a collection banner page. */
+  bannerImageUrl?: string;
+  /** Quotation catalog collection this page belongs to. */
+  collectionId?: string | null;
 };
 
 /** One line inside a catalog row’s Description column (quotation catalog item). */

@@ -20,9 +20,12 @@ import {
 import { updateCatalogDataFromDoc } from "@/lib/catalogDataSync";
 import { designAssetUrl } from "@/lib/designAssets";
 import {
-  applyQuotationCatalogToDoc,
   applyQuotationCatalogsToDoc,
+  enrichCatalogsWithCollections,
+  groupCatalogsByCollection,
+  sortCatalogsByCollection,
   type QuotationCatalogLike,
+  type QuotationCollectionLike,
 } from "@/lib/mapCatalogSourcesToKitchenDoc";
 import { toastError, toastSuccess, toastWarning } from "@/components/ui/toast/ToastHost";
 import { quotationCatalogsApi } from "@/services/crmApi";
@@ -131,6 +134,161 @@ function normalizeDoc(doc: KitchenCatalogDoc): KitchenCatalogDoc {
 
 function ToolSep() {
   return <span className="mx-0.5 hidden h-5 w-px bg-[#eadfcf] sm:inline-block dark:bg-[#3a342c]" />;
+}
+
+/** Full-width collection banner — image edge-to-edge, title overlaid on the left. */
+function CollectionBannerPage({
+  page,
+  pageIndex,
+  pageCount,
+  doc,
+  onDoc,
+  onPatchPage,
+  onRemovePage,
+  onMovePage,
+  onSetBannerImage,
+  onClearBannerImage,
+}: {
+  page: CatalogTablePage;
+  pageIndex: number;
+  pageCount: number;
+  doc: KitchenCatalogDoc;
+  onDoc: (patch: Partial<KitchenCatalogDoc>) => void;
+  onPatchPage: (pageId: string, patch: Partial<CatalogTablePage>) => void;
+  onRemovePage: (pageId: string) => void;
+  onMovePage: (pageId: string, dir: -1 | 1) => void;
+  onSetBannerImage: (pageId: string, file: File | null) => void;
+  onClearBannerImage: (pageId: string) => void;
+}) {
+  const title = page.bannerTitle || "CATALOG";
+  const subtitle = page.bannerSubtitle || "COLLECTION";
+  const hero = page.bannerImageUrl || "";
+
+  return (
+    <section className="catalog-page catalog-collection-banner relative min-h-[210mm] overflow-hidden">
+      <div className="no-print absolute left-2 top-2 z-20 flex flex-wrap gap-1">
+        <span className="mr-1 inline-flex h-7 items-center rounded bg-black/50 px-2 text-[10px] font-bold uppercase tracking-[0.14em] text-white/90">
+          Collection banner {pageIndex + 1}
+        </span>
+        <label className={`${toolBtn} cursor-pointer`}>
+          Change banner image
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              onSetBannerImage(page.id, e.target.files?.[0] || null);
+              e.target.value = "";
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className={toolBtn}
+          onClick={() => onClearBannerImage(page.id)}
+          disabled={!hero}
+        >
+          Clear image
+        </button>
+        <button
+          type="button"
+          className={toolBtn}
+          disabled={pageIndex === 0}
+          onClick={() => onMovePage(page.id, -1)}
+        >
+          Page ↑
+        </button>
+        <button
+          type="button"
+          className={toolBtn}
+          disabled={pageIndex >= pageCount - 1}
+          onClick={() => onMovePage(page.id, 1)}
+        >
+          Page ↓
+        </button>
+        <button
+          type="button"
+          className={toolBtnDanger}
+          onClick={() => onRemovePage(page.id)}
+        >
+          Remove banner
+        </button>
+      </div>
+
+      {hero ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={hero}
+          alt=""
+          className="collection-banner-hero absolute inset-0 h-full w-full object-cover"
+        />
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center bg-[#1a1a1a] text-sm text-white/40">
+          No collection banner image
+        </div>
+      )}
+
+      {/* Soft left shade so white title stays readable on any photo */}
+      <div className="collection-banner-shade pointer-events-none absolute inset-y-0 left-0 z-[1] w-[55%] bg-gradient-to-r from-black/55 via-black/25 to-transparent" />
+
+      <div className="collection-banner-copy absolute inset-y-0 left-0 z-[2] flex w-[48%] flex-col justify-center px-10 py-12">
+        <input
+          value={title}
+          onChange={(e) => onPatchPage(page.id, { bannerTitle: e.target.value })}
+          data-print-class="catalog-cover-title"
+          className="catalog-cover-title w-full bg-transparent text-[56px] font-extrabold tracking-[0.08em] text-white outline-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]"
+        />
+        <input
+          value={subtitle}
+          onChange={(e) =>
+            onPatchPage(page.id, { bannerSubtitle: e.target.value })
+          }
+          data-print-class="catalog-cover-subtitle"
+          className="catalog-cover-subtitle mt-2 w-full bg-transparent text-[22px] font-semibold tracking-[0.28em] text-[#c4a574] outline-none drop-shadow-[0_2px_6px_rgba(0,0,0,0.4)]"
+        />
+        <div className="catalog-cover-rule mt-8 h-0.5 w-12 bg-gradient-to-r from-[#c4a574] to-transparent" />
+      </div>
+
+      <div className="catalog-brand-badge absolute right-6 top-6 z-[2] flex flex-col items-end gap-1 text-right">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={doc.logoUrl || DEFAULT_LOGO}
+          alt="Santoshi Interiors"
+          className="catalog-logo-mark h-10 w-auto drop-shadow-[0_2px_6px_rgba(0,0,0,0.35)]"
+        />
+        <label className={`${toolBtn} no-print cursor-pointer`}>
+          Change logo
+          <input
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              const url = URL.createObjectURL(file);
+              if (doc.logoUrl?.startsWith("blob:")) {
+                URL.revokeObjectURL(doc.logoUrl);
+              }
+              onDoc({ logoUrl: url });
+              e.target.value = "";
+            }}
+          />
+        </label>
+        <input
+          value={doc.brandTop}
+          onChange={(e) => onDoc({ brandTop: e.target.value })}
+          data-print-class="catalog-brand-top"
+          className="catalog-brand-top w-40 bg-transparent text-right text-lg font-extrabold tracking-[0.12em] text-white outline-none drop-shadow-[0_1px_4px_rgba(0,0,0,0.45)]"
+        />
+        <input
+          value={doc.brandBottom}
+          onChange={(e) => onDoc({ brandBottom: e.target.value })}
+          data-print-class="catalog-brand-bottom"
+          className="catalog-brand-bottom w-40 bg-transparent text-right text-[11px] font-semibold tracking-[0.28em] text-[#c4a574] outline-none"
+        />
+      </div>
+    </section>
+  );
 }
 
 function TablePage({
@@ -261,14 +419,22 @@ function TablePage({
             </div>
           </div>
           <input
-            value={doc.sectionBanner}
-            onChange={(e) => onDoc({ sectionBanner: e.target.value })}
+            value={
+              page.introTitle !== undefined
+                ? page.introTitle
+                : doc.sectionBanner
+            }
+            onChange={(e) =>
+              onPatchPage(page.id, { introTitle: e.target.value })
+            }
             data-print-class="catalog-banner"
             className="catalog-banner mx-auto block w-[70%] bg-gradient-to-r from-[#b8924e] via-[#e8d5b5] to-[#b8924e] px-4 py-2 text-center text-lg font-extrabold tracking-[0.18em] text-black outline-none"
           />
           <input
-            value={doc.sectionTag}
-            onChange={(e) => onDoc({ sectionTag: e.target.value })}
+            value={
+              page.introTag !== undefined ? page.introTag : doc.sectionTag
+            }
+            onChange={(e) => onPatchPage(page.id, { introTag: e.target.value })}
             data-print-class="catalog-tag"
             className="catalog-tag mx-auto mt-2 mb-3 block w-fit border-2 border-[#00332b] bg-white px-6 py-1 text-center text-sm font-extrabold tracking-[0.12em] text-black outline-none"
           />
@@ -552,11 +718,27 @@ export default function CatalogPdfEditor() {
   const [future, setFuture] = useState<KitchenCatalogDoc[]>([]);
 
   const [quotationCatalogs, setQuotationCatalogs] = useState<QuotationCatalogLike[]>([]);
+  const [quotationCollections, setQuotationCollections] = useState<
+    QuotationCollectionLike[]
+  >([]);
   const [quotationId, setQuotationId] = useState("");
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [catalogError, setCatalogError] = useState("");
   const [catalogNote, setCatalogNote] = useState("");
   const [updateConfirmOpen, setUpdateConfirmOpen] = useState(false);
+
+  const catalogGroups = useMemo(
+    () =>
+      groupCatalogsByCollection(
+        enrichCatalogsWithCollections(quotationCatalogs, quotationCollections)
+      ),
+    [quotationCatalogs, quotationCollections]
+  );
+
+  const selectedCatalogCollectionId = useMemo(() => {
+    const row = quotationCatalogs.find((c) => String(c.id) === quotationId);
+    return String(row?.collectionId || "").trim() || "";
+  }, [quotationCatalogs, quotationId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -567,14 +749,26 @@ export default function CatalogPdfEditor() {
       try {
         const bundle = await quotationCatalogsApi.getBundle().catch(() => null);
         if (cancelled) return;
-        const catalogs = (bundle?.catalogs || []) as QuotationCatalogLike[];
+        const collections = (bundle?.collections || []) as QuotationCollectionLike[];
+        const catalogs = enrichCatalogsWithCollections(
+          (bundle?.catalogs || []) as QuotationCatalogLike[],
+          collections
+        );
+        setQuotationCollections(collections);
         setQuotationCatalogs(catalogs);
-        if (catalogs[0]?.id) setQuotationId(String(catalogs[0].id));
+        const ordered = sortCatalogsByCollection(catalogs);
+        if (ordered[0]?.id) setQuotationId(String(ordered[0].id));
 
-        // Design editor: load every quotation catalog into the PDF by default
+        // Design editor: load every quotation catalog, grouped by collection
         if (catalogs.length) {
           setDoc((prev) =>
-            normalizeDoc(applyQuotationCatalogsToDoc(normalizeDoc(prev), catalogs))
+            normalizeDoc(
+              applyQuotationCatalogsToDoc(
+                normalizeDoc(prev),
+                catalogs,
+                collections
+              )
+            )
           );
           setSelectedIds(new Set());
           const itemTotal = catalogs.reduce((sum, catalog) => {
@@ -585,8 +779,9 @@ export default function CatalogPdfEditor() {
                 : [];
             return sum + (Array.isArray(items) ? items.length : 0);
           }, 0);
+          const groupCount = groupCatalogsByCollection(catalogs).length;
           setCatalogNote(
-            `Loaded ${catalogs.length} catalog(s) · ${itemTotal} item(s) listed in descriptions`
+            `Loaded ${groupCount} collection(s) · ${catalogs.length} catalog(s) · ${itemTotal} item(s)`
           );
         }
       } catch (err) {
@@ -616,16 +811,21 @@ export default function CatalogPdfEditor() {
   const refreshQuotationCatalog = async (id: string) => {
     let catalog = quotationCatalogs.find((c) => String(c.id) === id);
     try {
-      const fresh = (await quotationCatalogsApi.get(id)) as QuotationCatalogLike;
+      const fresh = enrichCatalogsWithCollections(
+        [(await quotationCatalogsApi.get(id)) as QuotationCatalogLike],
+        quotationCollections
+      )[0];
       catalog = fresh;
       setQuotationCatalogs((prev) => {
         const others = prev.filter((c) => String(c.id) !== id);
-        return [fresh, ...others];
+        return enrichCatalogsWithCollections([fresh, ...others], quotationCollections);
       });
     } catch {
       /* use bundle snapshot */
     }
-    return catalog;
+    return catalog
+      ? enrichCatalogsWithCollections([catalog], quotationCollections)[0]
+      : catalog;
   };
 
   const importQuotationCatalog = async (mode: "replace" | "merge-branding") => {
@@ -639,35 +839,87 @@ export default function CatalogPdfEditor() {
       setCatalogNote("");
       const catalog = await refreshQuotationCatalog(quotationId);
       if (!catalog) throw new Error("Quotation catalog not found");
-      const itemCount = Array.isArray(catalog.catalogItems)
-        ? catalog.catalogItems.length
-        : Array.isArray(catalog.items)
-          ? catalog.items.length
+      const enriched = enrichCatalogsWithCollections(
+        [catalog],
+        quotationCollections
+      )[0];
+      const itemCount = Array.isArray(enriched.catalogItems)
+        ? enriched.catalogItems.length
+        : Array.isArray(enriched.items)
+          ? enriched.items.length
           : 0;
       commit((prev) => {
         if (mode === "merge-branding") {
-          const name = String(catalog?.name || "").trim();
+          const collectionName = String(enriched.collectionName || "").trim();
+          const name = String(enriched?.name || "").trim();
+          const title = (collectionName || name).toUpperCase();
           return {
             ...prev,
-            coverSubtitle: name ? name.toUpperCase() : prev.coverSubtitle,
-            sectionBanner: name ? name.toUpperCase() : prev.sectionBanner,
-            sectionTag: "QUOTATION CATALOG",
-            closingBody: String(catalog?.description || "").trim() || prev.closingBody,
+            coverSubtitle: title || prev.coverSubtitle,
+            sectionBanner: title || prev.sectionBanner,
+            sectionTag: collectionName ? "COLLECTION" : "QUOTATION CATALOG",
+            closingBody:
+              String(enriched?.description || "").trim() || prev.closingBody,
+            coverHeroUrl:
+              prev.coverHeroUrl ||
+              designAssetUrl(enriched.collectionCoverImage || "") ||
+              prev.coverHeroUrl,
           };
         }
-        return applyQuotationCatalogToDoc(prev, catalog as QuotationCatalogLike);
+        return applyQuotationCatalogsToDoc(
+          prev,
+          [enriched],
+          quotationCollections
+        );
       });
       setSelectedIds(new Set());
       setCatalogNote(
         mode === "replace"
-          ? `Loaded “${catalog.name || quotationId}” · ${itemCount} item(s) in description`
-          : `Applied branding from “${catalog.name || quotationId}”`
+          ? `Loaded “${enriched.name || quotationId}”${
+              enriched.collectionName
+                ? ` · ${enriched.collectionName}`
+                : ""
+            } · ${itemCount} item(s)`
+          : `Applied branding from “${enriched.name || quotationId}”`
       );
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : "Import failed");
     } finally {
       setCatalogBusy(false);
     }
+  };
+
+  const importCatalogsByIds = async (
+    ids: string[],
+    noteLabel: string
+  ) => {
+    const loaded: QuotationCatalogLike[] = [];
+    for (const id of ids) {
+      if (!id) continue;
+      const catalog = await refreshQuotationCatalog(id);
+      if (catalog) loaded.push(catalog);
+    }
+    if (!loaded.length) throw new Error("Could not load quotation catalogs");
+    const enriched = enrichCatalogsWithCollections(
+      loaded,
+      quotationCollections
+    );
+    commit((prev) =>
+      applyQuotationCatalogsToDoc(prev, enriched, quotationCollections)
+    );
+    setSelectedIds(new Set());
+    const itemTotal = enriched.reduce((sum, catalog) => {
+      const items = Array.isArray(catalog.catalogItems)
+        ? catalog.catalogItems
+        : Array.isArray(catalog.items)
+          ? catalog.items
+          : [];
+      return sum + items.length;
+    }, 0);
+    const groupCount = groupCatalogsByCollection(enriched).length;
+    setCatalogNote(
+      `${noteLabel} · ${groupCount} collection(s) · ${enriched.length} catalog(s) · ${itemTotal} item(s)`
+    );
   };
 
   const importAllQuotationCatalogs = async () => {
@@ -679,29 +931,48 @@ export default function CatalogPdfEditor() {
       setCatalogBusy(true);
       setCatalogError("");
       setCatalogNote("");
-      const loaded: QuotationCatalogLike[] = [];
-      for (const row of quotationCatalogs) {
-        const id = String(row.id || "");
-        if (!id) continue;
-        const catalog = await refreshQuotationCatalog(id);
-        if (catalog) loaded.push(catalog);
-      }
-      if (!loaded.length) throw new Error("Could not load quotation catalogs");
-      commit((prev) => applyQuotationCatalogsToDoc(prev, loaded));
-      setSelectedIds(new Set());
-      const itemTotal = loaded.reduce((sum, catalog) => {
-        const items = Array.isArray(catalog.catalogItems)
-          ? catalog.catalogItems
-          : Array.isArray(catalog.items)
-            ? catalog.items
-            : [];
-        return sum + items.length;
-      }, 0);
-      setCatalogNote(
-        `Loaded ${loaded.length} catalog(s) · ${itemTotal} item(s) listed in descriptions`
+      const ids = sortCatalogsByCollection(quotationCatalogs).map((row) =>
+        String(row.id || "")
       );
+      await importCatalogsByIds(ids, "Loaded all collections");
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : "Could not load catalogs");
+    } finally {
+      setCatalogBusy(false);
+    }
+  };
+
+  const importSelectedCollection = async () => {
+    if (!quotationId) {
+      setCatalogError("Select a catalog in the collection first");
+      return;
+    }
+    const collectionId = selectedCatalogCollectionId;
+    const ids = quotationCatalogs
+      .filter((row) =>
+        collectionId
+          ? String(row.collectionId || "") === collectionId
+          : !String(row.collectionId || "").trim()
+      )
+      .map((row) => String(row.id || ""));
+    if (!ids.length) {
+      setCatalogError("No catalogs found in this collection");
+      return;
+    }
+    try {
+      setCatalogBusy(true);
+      setCatalogError("");
+      setCatalogNote("");
+      const label =
+        quotationCatalogs.find((c) => String(c.id) === quotationId)
+          ?.collectionName ||
+        quotationCollections.find((c) => String(c.id) === collectionId)?.name ||
+        (collectionId ? "Collection" : "Unassigned");
+      await importCatalogsByIds(ids, `Loaded “${label}”`);
+    } catch (err) {
+      setCatalogError(
+        err instanceof Error ? err.message : "Could not load collection"
+      );
     } finally {
       setCatalogBusy(false);
     }
@@ -721,7 +992,15 @@ export default function CatalogPdfEditor() {
       }
       try {
         const bundle = await quotationCatalogsApi.getBundle();
-        setQuotationCatalogs((bundle?.catalogs || []) as QuotationCatalogLike[]);
+        const collections = (bundle?.collections ||
+          []) as QuotationCollectionLike[];
+        setQuotationCollections(collections);
+        setQuotationCatalogs(
+          enrichCatalogsWithCollections(
+            (bundle?.catalogs || []) as QuotationCatalogLike[],
+            collections
+          )
+        );
       } catch {
         /* ignore */
       }
@@ -1064,7 +1343,12 @@ export default function CatalogPdfEditor() {
         ...prev,
         pages: [
           ...prev.pages,
-          { id: pageId, variant, showIntro: prev.pages.length === 0 },
+          {
+            id: pageId,
+            kind: "table" as const,
+            variant,
+            showIntro: false,
+          },
         ],
         rows: [...prev.rows, createEmptyCatalogRow(pageId, nextSr)],
       };
@@ -1073,6 +1357,8 @@ export default function CatalogPdfEditor() {
 
   const removePage = (pageId: string) => {
     commit((prev) => {
+      const page = prev.pages.find((p) => p.id === pageId);
+      revokeBlobUrl(page?.bannerImageUrl);
       prev.rows
         .filter((r) => r.pageId === pageId)
         .forEach(revokeRowPics);
@@ -1131,6 +1417,34 @@ export default function CatalogPdfEditor() {
     commit((prev) => {
       revokeBlobUrl(prev.coverHeroUrl);
       return { ...prev, coverHeroUrl: "" };
+    });
+  };
+
+  const setCollectionBannerImage = (pageId: string, file: File | null) => {
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    commit((prev) => {
+      const page = prev.pages.find((p) => p.id === pageId);
+      revokeBlobUrl(page?.bannerImageUrl);
+      return {
+        ...prev,
+        pages: prev.pages.map((p) =>
+          p.id === pageId ? { ...p, bannerImageUrl: url } : p
+        ),
+      };
+    });
+  };
+
+  const clearCollectionBannerImage = (pageId: string) => {
+    commit((prev) => {
+      const page = prev.pages.find((p) => p.id === pageId);
+      revokeBlobUrl(page?.bannerImageUrl);
+      return {
+        ...prev,
+        pages: prev.pages.map((p) =>
+          p.id === pageId ? { ...p, bannerImageUrl: "" } : p
+        ),
+      };
     });
   };
 
@@ -1309,7 +1623,8 @@ export default function CatalogPdfEditor() {
               Quotation catalogs
             </p>
             <p className="text-[12px] text-[#8a7b68]">
-              Each catalog is one row · Description lists its items · Model & total from the catalog
+              Collection-wise layout · Each collection opens with a full banner
+              cover · Then each catalog is one table row with its items
             </p>
           </div>
 
@@ -1341,11 +1656,18 @@ export default function CatalogPdfEditor() {
               {!quotationCatalogs.length ? (
                 <option value="">No quotation catalogs</option>
               ) : (
-                quotationCatalogs.map((catalog) => (
-                  <option key={String(catalog.id)} value={String(catalog.id)}>
-                    {String(catalog.name || catalog.id)}
-                    {catalog.model ? ` · ${catalog.model}` : ""}
-                  </option>
+                catalogGroups.map((group) => (
+                  <optgroup key={group.key} label={group.label}>
+                    {group.catalogs.map((catalog) => (
+                      <option
+                        key={String(catalog.id)}
+                        value={String(catalog.id)}
+                      >
+                        {String(catalog.name || catalog.id)}
+                        {catalog.model ? ` · ${catalog.model}` : ""}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))
               )}
             </select>
@@ -1357,6 +1679,14 @@ export default function CatalogPdfEditor() {
                 onClick={() => void importQuotationCatalog("replace")}
               >
                 Load catalog
+              </button>
+              <button
+                type="button"
+                className={toolBtnDark}
+                disabled={catalogBusy || !quotationId}
+                onClick={() => void importSelectedCollection()}
+              >
+                Load collection
               </button>
               <button
                 type="button"
@@ -1385,7 +1715,10 @@ export default function CatalogPdfEditor() {
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#efe8dc] bg-[#faf7f2]/80 px-4 py-2.5 dark:border-[#2e2820] dark:bg-[#12100e]/50">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[12px] text-[#8a7b68]">
-                {selectedIds.size} selected · {doc.rows.length} catalog(s) · {doc.pages.length} pages
+                {selectedIds.size} selected · {doc.rows.length} catalog(s) ·{" "}
+                {doc.pages.filter((p) => p.kind !== "banner").length} table ·{" "}
+                {doc.pages.filter((p) => p.kind === "banner").length} banner ·{" "}
+                {doc.pages.length} pages
               </span>
               <button type="button" className={toolBtn} onClick={() => addPage("yellow")}>
                 + Table page
@@ -1474,6 +1807,15 @@ export default function CatalogPdfEditor() {
           background: #000;
           color: #fff;
           min-height: 210mm;
+        }
+        .catalog-collection-banner {
+          display: block;
+          background: #111;
+          color: #fff;
+          min-height: 210mm;
+        }
+        .catalog-collection-banner .collection-banner-hero {
+          object-position: center;
         }
         .catalog-table-page {
           padding: 12px 14px 16px;
@@ -2209,36 +2551,52 @@ export default function CatalogPdfEditor() {
           </div>
         )}
 
-        {pagesWithRows.map(({ page, rows }, index) => (
-          <TablePage
-            key={page.id}
-            page={page}
-            pageIndex={index}
-            pageCount={doc.pages.length}
-            rows={rows}
-            selectedIds={selectedIds}
-            doc={doc}
-            onDoc={patchDoc}
-            onRow={updateRow}
-            onLineItem={updateLineItem}
-            onLineItemImage={(rowId, lineId, file) => {
-              void setLineItemImage(rowId, lineId, file);
-            }}
-            onToggleSelect={toggleSelect}
-            onSelectAll={selectAll}
-            onAddPic={addPic}
-            onRemovePic={removePic}
-            onUpdatePicLabel={updatePicLabel}
-            onClearPics={clearPics}
-            onInsertRow={insertRow}
-            onDuplicateRow={duplicateRow}
-            onRemoveRow={removeRow}
-            onMoveRow={moveRow}
-            onPatchPage={patchPage}
-            onRemovePage={removePage}
-            onMovePage={movePage}
-          />
-        ))}
+        {pagesWithRows.map(({ page, rows }, index) =>
+          page.kind === "banner" ? (
+            <CollectionBannerPage
+              key={page.id}
+              page={page}
+              pageIndex={index}
+              pageCount={doc.pages.length}
+              doc={doc}
+              onDoc={patchDoc}
+              onPatchPage={patchPage}
+              onRemovePage={removePage}
+              onMovePage={movePage}
+              onSetBannerImage={setCollectionBannerImage}
+              onClearBannerImage={clearCollectionBannerImage}
+            />
+          ) : (
+            <TablePage
+              key={page.id}
+              page={page}
+              pageIndex={index}
+              pageCount={doc.pages.length}
+              rows={rows}
+              selectedIds={selectedIds}
+              doc={doc}
+              onDoc={patchDoc}
+              onRow={updateRow}
+              onLineItem={updateLineItem}
+              onLineItemImage={(rowId, lineId, file) => {
+                void setLineItemImage(rowId, lineId, file);
+              }}
+              onToggleSelect={toggleSelect}
+              onSelectAll={selectAll}
+              onAddPic={addPic}
+              onRemovePic={removePic}
+              onUpdatePicLabel={updatePicLabel}
+              onClearPics={clearPics}
+              onInsertRow={insertRow}
+              onDuplicateRow={duplicateRow}
+              onRemoveRow={removeRow}
+              onMoveRow={moveRow}
+              onPatchPage={patchPage}
+              onRemovePage={removePage}
+              onMovePage={movePage}
+            />
+          )
+        )}
 
         <div className="no-print mx-auto flex max-w-[297mm] flex-wrap gap-2">
           <button type="button" className={toolBtn} onClick={() => addPage("green")}>
