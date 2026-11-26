@@ -14,16 +14,52 @@ import {
 } from "@/lib/quotationCatalogDefaults";
 
 const accent = {
-  bg: "bg-[#E85D75]",
-  bgHover: "hover:bg-[#d94c65]",
-  ring: "focus:border-[#E85D75] focus:ring-[#E85D75]/15",
+  bg: "bg-[#2c241c]",
+  bgHover: "hover:bg-[#3d3328]",
+  text: "text-[#2c241c]",
+  soft: "bg-[#f7f3ec]",
+  border: "border-[#e7ddd0]",
+  ring: "focus:border-[#b89a6a] focus:ring-[#b89a6a]/20",
 };
 
-const fieldClass = `h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-hidden focus:ring-3 ${accent.ring}`;
+const fieldClass = `h-11 w-full rounded-xl border border-[#e7ddd0] bg-white px-4 text-sm text-[#2c241c] placeholder:text-[#9a8f80] focus:outline-hidden focus:ring-3 ${accent.ring}`;
 const requiredEmptyClass =
-  "h-11 w-full rounded-lg border border-[#E85D75] bg-white px-4 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-hidden focus:ring-3 focus:border-[#E85D75] focus:ring-[#E85D75]/15";
+  "h-11 w-full rounded-xl border border-[#c9b79a] bg-[#fcfaf7] px-4 text-sm text-[#2c241c] placeholder:text-[#9a8f80] focus:outline-hidden focus:ring-3 focus:border-[#b89a6a] focus:ring-[#b89a6a]/20";
 const unitSelectClass =
-  "h-11 w-[72px] shrink-0 rounded-r-lg border border-l-0 border-gray-300 bg-gray-50 px-2 text-sm text-gray-700 focus:outline-hidden";
+  "h-11 w-[72px] shrink-0 rounded-r-xl border border-l-0 border-[#e7ddd0] bg-[#f7f3ec] px-2 text-sm text-[#4a4036] focus:outline-hidden";
+const reqMark = <span className="text-[#b89a6a]">*</span>;
+
+/** Strip accidental JSON blobs saved into description/specification. */
+function cleanCatalogText(raw?: string | null): string {
+  const text = String(raw || "").trim();
+  if (!text) return "";
+  // Drop trailing / embedded JSON objects
+  const withoutJson = text
+    .replace(/\{[\s\S]*("specs"|"priceNotes"|"detailedDescription"|"internalNotes"|"status")[\s\S]*\}\s*$/g, "")
+    .replace(/\{[\s\S]{20,}\}/g, "")
+    .trim();
+  if (withoutJson) return withoutJson;
+  // If whole field is JSON, try to pull a readable field
+  if (text.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      const detailed = String(parsed.detailedDescription || "").trim();
+      if (detailed) return detailed;
+      const notes = String(parsed.priceNotes || "").trim();
+      if (notes) return notes;
+      if (Array.isArray(parsed.specs)) {
+        return (parsed.specs as Array<{ key?: string; value?: string }>)
+          .map((s) => [s.key, s.value].filter(Boolean).join(": "))
+          .filter(Boolean)
+          .join(" · ");
+      }
+    } catch {
+      /* ignore */
+    }
+    return "";
+  }
+  return text;
+}
 
 const TAX_OPTIONS = ["", "GST 0%", "GST 5%", "GST 12%", "GST 18%", "GST 28%"];
 
@@ -46,13 +82,20 @@ export type MakerAddItemResult = {
   code: string;
   catalogId: string;
   catalogName: string;
+  /** Live catalog item reference — quotations store this + a pricing/description snapshot */
+  catalogItemId?: string;
   name: string;
   description: string;
   specification: string;
+  model?: string;
+  warranty?: string;
+  sku?: string;
+  priceType?: string;
   unitPrice: number;
   uom: string;
   qty: number;
   imageUrl?: string;
+  descriptionItems?: CatalogItem["descriptionItems"];
   margin: number;
   marginUnit: "%" | "INR";
   discount: number;
@@ -68,13 +111,19 @@ type Draft = {
   subCategory: string;
   code: string;
   catalogId: string;
+  catalogItemId: string;
   name: string;
   description: string;
   specification: string;
+  model: string;
+  warranty: string;
+  sku: string;
+  priceType: string;
   price: string;
   uom: string;
   qty: string;
   imageUrl: string;
+  descriptionItems: CatalogItem["descriptionItems"];
   margin: string;
   marginUnit: "%" | "INR";
   discount: string;
@@ -96,13 +145,19 @@ function blankDraft(catalogId = ""): Draft {
     subCategory: "",
     code: "",
     catalogId,
+    catalogItemId: "",
     name: "",
     description: "",
     specification: "",
+    model: "",
+    warranty: "",
+    sku: "",
+    priceType: "FIXED",
     price: "",
     uom: "",
     qty: "1",
     imageUrl: "",
+    descriptionItems: [],
     margin: "",
     marginUnit: "%",
     discount: "",
@@ -119,13 +174,19 @@ function draftFromResult(item: MakerAddItemResult, catalogId = ""): Draft {
     subCategory: item.subCategory || "",
     code: item.code || "",
     catalogId: item.catalogId || catalogId,
+    catalogItemId: item.catalogItemId || "",
     name: item.name || "",
     description: item.description || "",
     specification: item.specification || "",
+    model: item.model || "",
+    warranty: item.warranty || "",
+    sku: item.sku || item.code || "",
+    priceType: item.priceType || "FIXED",
     price: item.unitPrice ? String(item.unitPrice) : "",
     uom: item.uom || "",
     qty: item.qty != null ? String(item.qty) : "1",
     imageUrl: item.imageUrl || "",
+    descriptionItems: item.descriptionItems || [],
     margin: item.margin ? String(item.margin) : "",
     marginUnit: item.marginUnit || "%",
     discount: item.discount ? String(item.discount) : "",
@@ -142,16 +203,129 @@ function PlusMini({ onClick, label }: { onClick: () => void; label: string }) {
       onClick={onClick}
       aria-label={label}
       title={label}
-      className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] bg-[#E85D75] text-white hover:bg-[#d94c65]"
+      className="inline-flex h-6 w-6 items-center justify-center rounded-md border border-[#e7ddd0] bg-[#f7f3ec] text-[#6b5f52] transition hover:border-[#c9b79a] hover:bg-white hover:text-[#2c241c]"
     >
       <svg width="10" height="10" viewBox="0 0 24 24" fill="none">
         <path
           d="M12 5v14M5 12h14"
           stroke="currentColor"
-          strokeWidth="3"
+          strokeWidth="2.5"
           strokeLinecap="round"
         />
       </svg>
+    </button>
+  );
+}
+
+function CatalogItemCard({
+  item,
+  checked,
+  onToggle,
+}: {
+  item: CatalogItem;
+  checked?: boolean;
+  onToggle?: () => void;
+}) {
+  const thumb =
+    designAssetUrl(item.imageUrl || item.image || "") ||
+    "/images/catalogue/placeholder.jpg";
+  const desc =
+    cleanCatalogText(item.description) ||
+    cleanCatalogText(item.specification);
+  const hasImage = Boolean(item.imageUrl || item.image);
+  return (
+    <button
+      type="button"
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onToggle}
+      className={`group flex w-full items-start gap-3 rounded-xl border px-3 py-3 text-left transition ${
+        checked
+          ? "border-[#c9b79a] bg-white shadow-sm ring-1 ring-[#b89a6a]/30"
+          : "border-transparent bg-white/70 hover:border-[#eadfcf] hover:bg-white"
+      }`}
+    >
+      {onToggle ? (
+        <span
+          className={`mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-md border ${
+            checked
+              ? "border-[#2c241c] bg-[#2c241c] text-white"
+              : "border-[#d4cbc0] bg-white text-transparent group-hover:border-[#b89a6a]"
+          }`}
+        >
+          {checked ? (
+            <svg width="10" height="10" viewBox="0 0 24 24" fill="none">
+              <path
+                d="M5 12.5l5 5 9-11"
+                stroke="currentColor"
+                strokeWidth="3"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          ) : null}
+        </span>
+      ) : null}
+      <div className="relative h-14 w-14 shrink-0 overflow-hidden rounded-lg border border-[#eadfcf] bg-[#f3ebe0]">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={thumb}
+          alt=""
+          className="h-full w-full object-cover"
+          onError={(e) => {
+            const el = e.currentTarget;
+            if (!el.src.includes("/images/catalogue/placeholder.jpg")) {
+              el.src = "/images/catalogue/placeholder.jpg";
+            }
+          }}
+        />
+        {!hasImage ? (
+          <span className="absolute inset-x-0 bottom-0 bg-[#2c241c]/55 py-0.5 text-center text-[8px] font-semibold uppercase tracking-wide text-white">
+            No image
+          </span>
+        ) : null}
+      </div>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-start justify-between gap-2">
+          <span className="block text-[13px] font-semibold leading-snug text-[#2c241c]">
+            {item.name}
+          </span>
+          {Number(item.price) > 0 ? (
+            <span className="shrink-0 rounded-full bg-[#f7f3ec] px-2 py-0.5 text-[11px] font-bold text-[#2c241c]">
+              ₹ {Number(item.price).toLocaleString("en-IN")}
+            </span>
+          ) : null}
+        </span>
+        {desc ? (
+          <span className="mt-1 line-clamp-2 block text-[11px] leading-relaxed text-[#6b5f52]">
+            {desc}
+          </span>
+        ) : (
+          <span className="mt-1 block text-[11px] italic text-[#9a8f80]">
+            No description
+          </span>
+        )}
+        <span className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span
+            className={`inline-flex rounded-md px-1.5 py-0.5 text-[10px] font-semibold ${
+              item.warranty
+                ? "bg-[#2c241c] text-[#f7f3ec]"
+                : "bg-[#efe8dc] text-[#9a8f80]"
+            }`}
+          >
+            {item.warranty ? `Warranty ${item.warranty}` : "No warranty"}
+          </span>
+          {item.uom ? (
+            <span className="inline-flex rounded-md border border-[#eadfcf] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#8a7b68]">
+              {item.uom}
+            </span>
+          ) : null}
+          {item.code ? (
+            <span className="inline-flex rounded-md border border-[#eadfcf] bg-white px-1.5 py-0.5 text-[10px] font-medium text-[#8a7b68]">
+              {item.code}
+            </span>
+          ) : null}
+        </span>
+      </span>
     </button>
   );
 }
@@ -201,7 +375,7 @@ function QuickAddDialog({
           </p>
         ) : null}
         <Label>
-          Name<span className="text-red-500">*</span>
+          Name<span className="text-[#b89a6a]">*</span>
         </Label>
         <input
           autoFocus
@@ -271,122 +445,144 @@ function itemsForCatalog(catalogs: CatalogRecord[], catalogId: string): CatalogI
   return [];
 }
 
-function CatalogItemNameField({
-  draft,
+function CatalogItemBrowser({
   items,
   catalogName,
-  missing,
+  catalogModel,
   selectedIds,
-  onChangeName,
+  search,
+  onSearch,
   onToggle,
+  onClearSelected,
 }: {
-  draft: Draft;
   items: CatalogItem[];
   catalogName: string;
-  missing: boolean;
+  catalogModel?: string;
   selectedIds: string[];
-  onChangeName: (name: string) => void;
+  search: string;
+  onSearch: (q: string) => void;
   onToggle: (item: CatalogItem) => void;
+  onClearSelected: () => void;
 }) {
-  const [open, setOpen] = useState(false);
-  const wrapRef = React.useRef<HTMLDivElement>(null);
-  const query = draft.name.trim().toLowerCase();
   const selectedSet = useMemo(() => new Set(selectedIds), [selectedIds]);
+  const query = search.trim().toLowerCase();
   const filtered = useMemo(() => {
     if (!query) return items;
-    return items.filter(
-      (it) =>
-        it.name.toLowerCase().includes(query) ||
-        (it.code || "").toLowerCase().includes(query) ||
-        (it.category || "").toLowerCase().includes(query)
-    );
+    return items.filter((it) => {
+      const hay = [
+        it.name,
+        it.code,
+        it.description,
+        it.specification,
+        it.warranty,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(query);
+    });
   }, [items, query]);
-
-  useEffect(() => {
-    const onDoc = (e: MouseEvent) => {
-      if (!wrapRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", onDoc);
-    return () => document.removeEventListener("mousedown", onDoc);
-  }, []);
+  const selectedItems = useMemo(
+    () => items.filter((it) => selectedSet.has(it.id)),
+    [items, selectedSet]
+  );
 
   return (
-    <div ref={wrapRef} className="relative">
-      <input
-        type="text"
-        value={draft.name}
-        onChange={(e) => {
-          onChangeName(e.target.value);
-          setOpen(true);
-        }}
-        onFocus={() => {
-          if (items.length) setOpen(true);
-        }}
-        className={missing ? requiredEmptyClass : fieldClass}
-        placeholder={
-          items.length
-            ? `Search & tick items in ${catalogName || "catalog"}`
-            : "Item Name"
-        }
-        autoComplete="off"
-      />
-      {open && items.length > 0 ? (
-        <div className="absolute z-30 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-gray-200 bg-white py-1 shadow-lg">
-          <p className="px-3 py-1.5 text-[11px] text-gray-500">
-            Tick multiple items, then click Add.
+    <div className="overflow-hidden rounded-2xl border border-[#eadfcf] bg-[#faf7f2]">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#eadfcf] bg-white/80 px-3.5 py-2.5">
+        <div>
+          <p className="text-[13px] font-semibold text-[#2c241c]">
+            {catalogName || "Catalog items"}
           </p>
-          {filtered.length === 0 ? (
-            <p className="px-3 py-2 text-xs text-gray-500">
-              No matching catalog item. Keep typing to add a custom name.
-            </p>
-          ) : (
-            filtered.map((it) => {
-              const checked = selectedSet.has(it.id);
-              return (
-                <button
-                  key={it.id}
-                  type="button"
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => onToggle(it)}
-                  className={`flex w-full items-start gap-2 px-3 py-2 text-left hover:bg-[#E85D75]/8 ${
-                    checked ? "bg-[#E85D75]/10" : ""
-                  }`}
-                >
-                  <span
-                    className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                      checked
-                        ? "border-[#E85D75] bg-[#E85D75] text-white"
-                        : "border-gray-300 bg-white"
-                    }`}
-                  >
-                    {checked ? (
-                      <svg width="10" height="10" viewBox="0 0 24 24" fill="none">
-                        <path
-                          d="M5 12.5l5 5 9-11"
-                          stroke="currentColor"
-                          strokeWidth="3"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    ) : null}
+          <p className="text-[11px] text-[#8a7b68]">
+            {items.length} item{items.length === 1 ? "" : "s"}
+            {catalogModel ? ` · model ${catalogModel}` : ""}
+            {" · "}each item includes its own warranty &amp; price
+          </p>
+        </div>
+        {selectedIds.length > 0 ? (
+          <button
+            type="button"
+            onClick={onClearSelected}
+            className="rounded-lg px-2.5 py-1 text-[11px] font-medium text-[#6b5f52] hover:bg-[#efe8dc]"
+          >
+            Clear selection
+          </button>
+        ) : null}
+      </div>
+
+      <div className="border-b border-[#eadfcf] px-3 py-2">
+        <div className="relative">
+          <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#9a8f80]">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+              <circle cx="11" cy="11" r="6.5" stroke="currentColor" strokeWidth="1.6" />
+              <path d="M16 16l4 4" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+            </svg>
+          </span>
+          <input
+            type="search"
+            value={search}
+            onChange={(e) => onSearch(e.target.value)}
+            className="h-10 w-full rounded-xl border border-[#e7ddd0] bg-white pl-9 pr-3 text-sm text-[#2c241c] placeholder:text-[#9a8f80] focus:border-[#b89a6a] focus:outline-hidden focus:ring-3 focus:ring-[#b89a6a]/20"
+            placeholder="Search by name, warranty, description…"
+          />
+        </div>
+      </div>
+
+      {selectedItems.length > 0 ? (
+        <div className="border-b border-[#eadfcf] bg-[#efe8dc]/70 px-3 py-2.5">
+          <p className="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-[#8a7b68]">
+            Selected · {selectedItems.length}
+          </p>
+          <div className="flex flex-wrap gap-1.5">
+            {selectedItems.map((it) => (
+              <button
+                key={it.id}
+                type="button"
+                onClick={() => onToggle(it)}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-[#c9b79a] bg-white py-1 pl-1 pr-2.5 text-left shadow-sm"
+                title="Click to deselect"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={
+                    designAssetUrl(it.imageUrl || it.image || "") ||
+                    "/images/catalogue/placeholder.jpg"
+                  }
+                  alt=""
+                  className="h-6 w-6 rounded-full object-cover"
+                />
+                <span className="truncate text-[11px] font-semibold text-[#2c241c]">
+                  {it.name}
+                </span>
+                {it.warranty ? (
+                  <span className="hidden rounded bg-[#f7f3ec] px-1.5 py-0.5 text-[9px] font-medium text-[#5c5348] sm:inline">
+                    {it.warranty}
                   </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-sm font-medium text-gray-800">
-                      {it.name}
-                    </span>
-                    <span className="block text-xs text-gray-500">
-                      {[it.code, it.category, it.uom, it.price ? `₹ ${it.price}` : ""]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                  </span>
-                </button>
-              );
-            })
-          )}
+                ) : null}
+                <span className="text-[#9a8f80]">×</span>
+              </button>
+            ))}
+          </div>
         </div>
       ) : null}
+
+      <div className="grid max-h-[22rem] gap-2 overflow-y-auto p-2 sm:grid-cols-2">
+        {filtered.length === 0 ? (
+          <p className="col-span-full px-2 py-8 text-center text-sm text-[#8a7b68]">
+            No matching items
+          </p>
+        ) : (
+          filtered.map((it) => (
+            <CatalogItemCard
+              key={it.id}
+              item={it}
+              checked={selectedSet.has(it.id)}
+              onToggle={() => onToggle(it)}
+            />
+          ))
+        )}
+      </div>
     </div>
   );
 }
@@ -404,19 +600,29 @@ function CatalogItemPicker({
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
     if (!s) return items;
-    return items.filter(
-      (it) =>
-        it.name.toLowerCase().includes(s) ||
-        (it.code || "").toLowerCase().includes(s) ||
-        (it.category || "").toLowerCase().includes(s)
-    );
+    return items.filter((it) => {
+      const hay = [
+        it.name,
+        it.code,
+        it.category,
+        it.description,
+        it.specification,
+        it.warranty,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      return hay.includes(s);
+    });
   }, [items, q]);
 
   return (
     <div className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/40 p-4">
-      <div className="flex max-h-[80vh] w-full max-w-md flex-col overflow-hidden rounded-xl border border-gray-200 bg-white shadow-2xl">
+      <div className="flex max-h-[80vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-[#eadfcf] bg-white shadow-2xl">
         <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3">
-          <h4 className="text-base font-semibold text-gray-800">Select Item</h4>
+          <h4 className="text-base font-semibold text-gray-800">
+            Select catalog item
+          </h4>
           <button
             type="button"
             onClick={onClose}
@@ -432,29 +638,21 @@ function CatalogItemPicker({
             value={q}
             onChange={(e) => setQ(e.target.value)}
             className={fieldClass}
-            placeholder="Search catalog items…"
+            placeholder="Search by name, code, description…"
           />
         </div>
-        <div className="overflow-y-auto p-2">
+        <div className="overflow-y-auto bg-[#fcfaf7] p-2">
           {filtered.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-gray-500">
               No catalog items found. Type the name in the form instead.
             </p>
           ) : (
             filtered.map((it) => (
-              <button
+              <CatalogItemCard
                 key={it.id}
-                type="button"
-                onClick={() => onPick(it)}
-                className="flex w-full flex-col rounded-lg px-3 py-2 text-left hover:bg-[#E85D75]/5"
-              >
-                <span className="text-sm font-medium text-gray-800">{it.name}</span>
-                <span className="text-xs text-gray-500">
-                  {[it.category, it.uom, it.price ? `₹ ${it.price}` : ""]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </span>
-              </button>
+                item={it}
+                onToggle={() => onPick(it)}
+              />
             ))
           )}
         </div>
@@ -482,20 +680,29 @@ function toResult(
   subItems: MakerAddItemResult[] = []
 ): MakerAddItemResult {
   const cat = catalogs.find((c) => c.id === d.catalogId);
+  // Catalogs no longer require category/subcategory — fall back to catalog name
+  const category =
+    d.category.trim() || String(cat?.name || cat?.category || "").trim();
   return {
     area: d.area === "All Area" ? "" : d.area,
-    category: d.category.trim(),
+    category,
     subCategory: d.subCategory.trim(),
     code: d.code.trim(),
     catalogId: d.catalogId,
     catalogName: cat?.name || "",
+    catalogItemId: d.catalogItemId || undefined,
     name: d.name.trim(),
     description: d.description.trim(),
     specification: d.specification.trim(),
+    model: d.model.trim() || undefined,
+    warranty: d.warranty.trim() || undefined,
+    sku: d.sku.trim() || d.code.trim() || undefined,
+    priceType: d.priceType || "FIXED",
     unitPrice: Number(d.price) || 0,
     uom: d.uom.trim() || "Nos",
     qty: Number(d.qty) || 1,
     imageUrl: d.imageUrl || undefined,
+    descriptionItems: d.descriptionItems,
     margin: Number(d.margin) || 0,
     marginUnit: d.marginUnit,
     discount: Number(d.discount) || 0,
@@ -520,20 +727,34 @@ function imageFromCategory(
 function applyCatalogItem(
   item: CatalogItem,
   prev: Draft,
-  categories: CategoryRecord[] = []
+  categories: CategoryRecord[] = [],
+  catalogModel?: string
 ): Draft {
   return {
     ...prev,
+    catalogItemId: item.id || prev.catalogItemId,
     name: item.name || prev.name,
-    code: item.code || prev.code,
+    code: item.code || item.sku || prev.code,
+    sku: item.sku || item.code || prev.sku,
     category: item.category || prev.category,
     subCategory: item.subCategory || prev.subCategory,
-    description: item.description || prev.description,
-    specification: item.specification || prev.specification,
+    description:
+      cleanCatalogText(item.description) ||
+      cleanCatalogText(prev.description) ||
+      prev.description,
+    specification:
+      cleanCatalogText(item.specification) ||
+      cleanCatalogText(prev.specification) ||
+      prev.specification,
+    model: catalogModel || item.model || prev.model,
+    warranty: item.warranty || prev.warranty,
+    priceType: item.priceType || prev.priceType || "FIXED",
     price: String(item.price ?? prev.price),
-    uom: item.uom || prev.uom,
+    uom: item.uom || item.unit || prev.uom,
+    descriptionItems: item.descriptionItems || prev.descriptionItems,
     imageUrl:
       item.imageUrl ||
+      item.image ||
       prev.imageUrl ||
       imageFromCategory(
         categories,
@@ -569,14 +790,15 @@ type FormProps = {
   notice: string;
   setNotice: (v: string) => void;
   nested?: boolean;
-  onQuickAddCategory: () => void;
-  onQuickAddSubCategory: () => void;
+  onQuickAddCategory?: () => void;
+  onQuickAddSubCategory?: () => void;
   onQuickAddUom: () => void;
   onPickCatalogItem: () => void;
   onCatalogChange?: (catalogId: string) => void;
   pickedIds: string[];
   onTogglePicked: (item: CatalogItem) => void;
   onRemovePicked: (id: string) => void;
+  onClearPicked?: () => void;
 };
 
 function ItemFormBody({
@@ -599,52 +821,36 @@ function ItemFormBody({
   notice,
   setNotice,
   nested = false,
-  onQuickAddCategory,
-  onQuickAddSubCategory,
   onQuickAddUom,
   onPickCatalogItem,
   onCatalogChange,
   pickedIds,
   onTogglePicked,
   onRemovePicked,
+  onClearPicked,
 }: FormProps) {
   const catalogItems = itemsForCatalog(catalogs, draft.catalogId);
   const selectedCatalog = catalogs.find((c) => c.id === draft.catalogId);
-  const categoryOptions = useMemo(() => {
-    const catalogCategories = Array.from(
-      new Set(catalogItems.map((it) => it.category).filter(Boolean))
-    );
-    if (!catalogCategories.length) return categories;
-    const extra = catalogCategories
-      .filter((name) => !categories.some((c) => c.name === name))
-      .map((name) => ({
-        id: `from-item-${name}`,
-        name,
-        subCategories: [] as string[],
-      }));
-    const fromCatalog = categories.filter((c) =>
-      catalogCategories.includes(c.name)
-    );
-    const rest = categories.filter((c) => !catalogCategories.includes(c.name));
-    return [...fromCatalog, ...extra, ...rest];
-  }, [categories, catalogItems]);
+  const [itemSearch, setItemSearch] = useState("");
 
   const missingName = !draft.name.trim();
-  const missingCategory = !draft.category.trim();
   const missingUom = !draft.uom.trim();
   const missingPrice = draft.price === "" || Number.isNaN(Number(draft.price));
   const missingQty = draft.qty === "" || Number(draft.qty) <= 0;
   const hasPicks = pickedIds.length > 0;
   const canSubmit =
     hasPicks ||
-    (!missingName &&
-      !missingCategory &&
-      !missingUom &&
-      !missingPrice &&
-      !missingQty);
+    (!missingName && !missingUom && !missingPrice && !missingQty);
+  const showCustomFields = !hasPicks;
 
   const subTotal = (subItems || []).reduce((s, it) => s + lineAmount(it), 0);
-  const total = lineAmount(draft) + subTotal;
+  const pickedTotal = hasPicks
+    ? pickedIds.reduce((sum, id) => {
+        const it = catalogItems.find((c) => c.id === id);
+        return sum + (Number(it?.price) || 0);
+      }, 0)
+    : 0;
+  const total = hasPicks ? pickedTotal + subTotal : lineAmount(draft) + subTotal;
   const req = (missing: boolean) => (missing ? requiredEmptyClass : fieldClass);
 
   const onPickImage = (file: File | null) => {
@@ -660,9 +866,6 @@ function ItemFormBody({
     setNotice(msg);
     window.setTimeout(() => setNotice(""), 1800);
   };
-
-  const subCats =
-    categories.find((c) => c.name === draft.category)?.subCategories || [];
 
   return (
     <div
@@ -690,7 +893,7 @@ function ItemFormBody({
       </div>
 
       {notice ? (
-        <div className="border-b border-[#E85D75]/20 bg-[#E85D75]/5 px-5 py-2 text-xs text-[#E85D75]">
+        <div className="border-b border-[#eadfcf] bg-[#f7f3ec] px-5 py-2 text-xs font-medium text-[#6b5f52]">
           {notice}
         </div>
       ) : null}
@@ -698,7 +901,7 @@ function ItemFormBody({
       <div className="overflow-y-auto px-5 py-5">
         <div className="flex flex-col gap-5 lg:flex-row">
           <div className="flex w-full shrink-0 flex-col gap-3 lg:w-[168px]">
-            <label className="relative flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-1 overflow-hidden rounded-xl border border-dashed border-gray-300 bg-gray-50 px-2 text-center">
+            <label className="relative flex aspect-square w-full cursor-pointer flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl border border-dashed border-[#d4cbc0] bg-[#f7f3ec] px-2 text-center transition hover:border-[#b89a6a] hover:bg-[#f3ebe0]">
               {draft.imageUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -708,8 +911,8 @@ function ItemFormBody({
                 />
               ) : (
                 <>
-                  <span className="text-[#E85D75]">
-                    <svg width="36" height="36" viewBox="0 0 24 24" fill="none">
+                  <span className="text-[#8a7b68]">
+                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none">
                       <rect
                         x="3"
                         y="5"
@@ -727,32 +930,10 @@ function ItemFormBody({
                         strokeLinecap="round"
                         strokeLinejoin="round"
                       />
-                      <path
-                        d="M16 8h4M18 6v4"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                      />
                     </svg>
                   </span>
-                  <span className="text-[11px] text-gray-500">Add image</span>
-                  <span
-                    role="button"
-                    tabIndex={0}
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      tip("Inspiration library coming soon");
-                    }}
-                    className="inline-flex items-center gap-1 rounded-md border border-[#E85D75]/40 bg-white px-2 py-1 text-[11px] font-medium text-[#E85D75]"
-                  >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
-                      <path
-                        d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5L12 3zM18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8L18 14z"
-                        fill="currentColor"
-                      />
-                    </svg>
-                    Inspiration
+                  <span className="text-[11px] font-medium text-[#6b5f52]">
+                    Add image
                   </span>
                 </>
               )}
@@ -767,8 +948,8 @@ function ItemFormBody({
               />
             </label>
             <div className="flex flex-wrap gap-1.5">
-              <label className="inline-flex cursor-pointer items-center rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:border-[#E85D75] hover:text-[#E85D75]">
-                {draft.imageUrl ? "Replace" : "Add image"}
+              <label className="inline-flex cursor-pointer items-center rounded-lg border border-[#e7ddd0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#4a4036] hover:border-[#c9b79a]">
+                {draft.imageUrl ? "Change" : "Add image"}
                 <input
                   type="file"
                   accept="image/*"
@@ -783,25 +964,20 @@ function ItemFormBody({
                 <button
                   type="button"
                   onClick={() => setDraft((d) => ({ ...d, imageUrl: "" }))}
-                  className="inline-flex items-center rounded-md border border-red-200 bg-white px-2 py-1 text-[11px] font-medium text-red-600 hover:bg-red-50"
+                  className="inline-flex items-center rounded-lg border border-[#e7ddd0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#6b5f52] hover:bg-[#f3ebe0]"
                 >
                   Remove
                 </button>
               ) : null}
             </div>
-            <div className="space-y-0.5 text-xs text-gray-500">
-              <p>Perimeter: 0 ft</p>
-              <p>Area: 0 sqft</p>
-              <p>Wall Area: 0 sqft</p>
-            </div>
           </div>
 
           <div className="min-w-0 flex-1 space-y-3.5">
             {showCatalogRow ? (
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <Label>
-                    Area<span className="text-red-500">*</span>
+                    Area<span className="text-[#b89a6a]">*</span>
                   </Label>
                   <select
                     value={draft.area}
@@ -818,24 +994,30 @@ function ItemFormBody({
                   </select>
                 </div>
                 <div>
-                  <Label>Item Code</Label>
-                  <input
-                    type="text"
-                    value={draft.code}
-                    onChange={(e) =>
-                      setDraft((d) => ({ ...d, code: e.target.value }))
-                    }
-                    className={fieldClass}
-                    placeholder="Item Code"
-                  />
-                </div>
-                <div>
                   <Label>Catalog</Label>
                   <select
                     value={draft.catalogId}
                     onChange={(e) => {
                       const catalogId = e.target.value;
-                      setDraft((d) => ({ ...d, catalogId, name: "", price: "", uom: "", category: "", subCategory: "", code: "", description: "", specification: "" }));
+                      setItemSearch("");
+                      setDraft((d) => ({
+                        ...d,
+                        catalogId,
+                        catalogItemId: "",
+                        name: "",
+                        price: "",
+                        uom: "",
+                        category: "",
+                        subCategory: "",
+                        code: "",
+                        sku: "",
+                        model: "",
+                        warranty: "",
+                        priceType: "FIXED",
+                        description: "",
+                        specification: "",
+                        descriptionItems: [],
+                      }));
                       onCatalogChange?.(catalogId);
                     }}
                     className={fieldClass}
@@ -844,6 +1026,7 @@ function ItemFormBody({
                     {catalogs.map((c) => (
                       <option key={c.id} value={c.id}>
                         {c.name}
+                        {c.model ? ` · ${c.model}` : ""}
                       </option>
                     ))}
                   </select>
@@ -851,247 +1034,174 @@ function ItemFormBody({
               </div>
             ) : null}
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <div className="mb-1.5 flex items-center gap-1.5">
-                  <Label className="mb-0">
-                    Category<span className="text-red-500">*</span>
-                  </Label>
-                  <PlusMini label="Add category" onClick={onQuickAddCategory} />
-                </div>
-                <select
-                  value={draft.category}
-                  onChange={(e) =>
-                    setDraft((d) => ({
-                      ...d,
-                      category: e.target.value,
-                      subCategory: "",
-                      imageUrl:
-                        d.imageUrl ||
-                        imageFromCategory(categories, e.target.value),
-                    }))
-                  }
-                  className={req(missingCategory)}
-                >
-                  <option value="">Select category</option>
-                  {categoryOptions.map((c) => (
-                    <option key={c.id} value={c.name}>
-                      {c.name}
-                    </option>
-                  ))}
-                  {draft.category &&
-                  !categoryOptions.some((c) => c.name === draft.category) ? (
-                    <option value={draft.category}>{draft.category}</option>
-                  ) : null}
-                </select>
-              </div>
-              <div>
-                <div className="mb-1.5 flex items-center gap-1.5">
-                  <Label className="mb-0">Sub Category</Label>
-                  <PlusMini
-                    label="Add sub category"
-                    onClick={onQuickAddSubCategory}
-                  />
-                </div>
-                <select
-                  value={draft.subCategory}
-                  onChange={(e) =>
-                    setDraft((d) => ({
-                      ...d,
-                      subCategory: e.target.value,
-                      imageUrl:
-                        d.imageUrl ||
-                        imageFromCategory(categories, d.category, e.target.value),
-                    }))
-                  }
-                  className={fieldClass}
-                  disabled={!draft.category}
-                >
-                  <option value="">
-                    {draft.category
-                      ? "Select sub category"
-                      : "Select category first"}
-                  </option>
-                  {subCats.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
-                  ))}
-                  {draft.subCategory && !subCats.includes(draft.subCategory) ? (
-                    <option value={draft.subCategory}>
-                      {draft.subCategory}
-                    </option>
-                  ) : null}
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <div className="mb-1.5 flex items-center gap-1.5">
-                <Label className="mb-0">
-                  Item Name<span className="text-red-500">*</span>
-                </Label>
-                <PlusMini
-                  label="Pick from catalog"
-                  onClick={onPickCatalogItem}
-                />
-              </div>
-              <CatalogItemNameField
-                draft={draft}
+            {catalogItems.length > 0 ? (
+              <CatalogItemBrowser
                 items={catalogItems}
                 catalogName={selectedCatalog?.name || ""}
-                missing={missingName && !hasPicks}
+                catalogModel={selectedCatalog?.model}
                 selectedIds={pickedIds}
-                onChangeName={(name) => setDraft((d) => ({ ...d, name }))}
+                search={itemSearch}
+                onSearch={setItemSearch}
                 onToggle={onTogglePicked}
+                onClearSelected={() => {
+                  if (onClearPicked) onClearPicked();
+                  else pickedIds.forEach((id) => onRemovePicked(id));
+                }}
               />
-              {pickedIds.length > 0 ? (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {pickedIds.map((id) => {
-                    const it = catalogItems.find((c) => c.id === id);
-                    if (!it) return null;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => onRemovePicked(id)}
-                        className="inline-flex items-center gap-1 rounded-full bg-[#E85D75]/10 px-2.5 py-1 text-[11px] font-medium text-[#E85D75]"
-                      >
-                        {it.name}
-                        <span aria-hidden>×</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : null}
-              {draft.catalogId && catalogItems.length === 0 ? (
-                <p className="mt-1 text-[11px] text-amber-700">
-                  No items in this catalog yet. Add them in Settings → Quotation
-                  Catalogs, or type a custom item name.
+            ) : draft.catalogId ? (
+              <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-[12px] text-amber-800">
+                No items in this catalog yet. Add them in Settings → Quotation
+                Catalogs, or enter a custom item below.
+              </p>
+            ) : null}
+
+            {hasPicks ? (
+              <div className="rounded-xl border border-[#eadfcf] bg-[#f7f3ec] px-3.5 py-3 text-[12px] leading-relaxed text-[#5c5348]">
+                <p className="font-semibold text-[#2c241c]">
+                  Ready to add {pickedIds.length} catalog item
+                  {pickedIds.length === 1 ? "" : "s"}
                 </p>
-              ) : catalogItems.length > 0 ? (
-                <p className="mt-1 text-[11px] text-gray-500">
-                  {pickedIds.length
-                    ? `${pickedIds.length} selected — tick more from the list, then Add.`
-                    : `${catalogItems.length} items in ${selectedCatalog?.name}. Click Item Name and tick as many as you need.`}
+                <p className="mt-0.5">
+                  Each selected item keeps its own image, description,{" "}
+                  <span className="font-semibold">warranty</span>, UOM and price
+                  from the catalog. Click Add below.
                 </p>
-              ) : null}
-            </div>
-
-            <div>
-              <Label>Description</Label>
-              <input
-                type="text"
-                value={draft.description}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, description: e.target.value }))
-                }
-                className={fieldClass}
-                placeholder="Description"
-              />
-            </div>
-
-            <div>
-              <Label>Specification</Label>
-              <input
-                type="text"
-                value={draft.specification}
-                onChange={(e) =>
-                  setDraft((d) => ({ ...d, specification: e.target.value }))
-                }
-                className={fieldClass}
-                placeholder="Specification"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              <div>
-                <div className="mb-1.5 flex items-center gap-1.5">
-                  <Label className="mb-0">
-                    UOM<span className="text-red-500">*</span>
-                  </Label>
-                  <PlusMini label="Add UOM" onClick={onQuickAddUom} />
-                </div>
-                <select
-                  value={draft.uom}
-                  onChange={(e) =>
-                    setDraft((d) => ({ ...d, uom: e.target.value }))
-                  }
-                  className={req(missingUom)}
-                >
-                  <option value="">Select UOM</option>
-                  {uoms.map((u) => {
-                    const val = u.abbreviation || u.name;
-                    return (
-                      <option key={u.id} value={val}>
-                        {u.abbreviation
-                          ? `${u.name} (${u.abbreviation})`
-                          : u.name}
-                      </option>
-                    );
-                  })}
-                  {draft.uom &&
-                  !uoms.some(
-                    (u) => (u.abbreviation || u.name) === draft.uom
-                  ) ? (
-                    <option value={draft.uom}>{draft.uom}</option>
-                  ) : null}
-                </select>
               </div>
-              <div>
-                <Label>
-                  Price<span className="text-red-500">*</span>
-                </Label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={draft.price}
-                  onChange={(e) =>
-                    setDraft((d) => ({ ...d, price: e.target.value }))
-                  }
-                  className={req(missingPrice)}
-                  placeholder="Price"
-                />
-              </div>
-              <div>
-                <Label>
-                  Quantity<span className="text-red-500">*</span>
-                </Label>
-                <div className="relative">
+            ) : null}
+
+            {showCustomFields ? (
+              <>
+                <div>
+                  <div className="mb-1.5 flex items-center gap-1.5">
+                    <Label className="mb-0">
+                      Item Name<span className="text-[#b89a6a]">*</span>
+                    </Label>
+                    {catalogItems.length > 0 ? null : (
+                      <PlusMini
+                        label="Pick from catalog"
+                        onClick={onPickCatalogItem}
+                      />
+                    )}
+                  </div>
                   <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={draft.qty}
+                    type="text"
+                    value={draft.name}
                     onChange={(e) =>
-                      setDraft((d) => ({ ...d, qty: e.target.value }))
+                      setDraft((d) => ({ ...d, name: e.target.value }))
                     }
-                    className={`${req(missingQty)} pr-9`}
-                    placeholder="1"
+                    className={req(missingName)}
+                    placeholder="Custom item name (or select from catalog above)"
                   />
-                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[#E85D75]">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
-                      <rect
-                        x="4"
-                        y="3"
-                        width="16"
-                        height="18"
-                        rx="2"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                      />
-                      <path
-                        d="M8 8h8M8 12h8M8 16h5"
-                        stroke="currentColor"
-                        strokeWidth="1.6"
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                  </span>
                 </div>
-              </div>
-            </div>
+
+                <div>
+                  <Label>Description</Label>
+                  <textarea
+                    value={draft.description}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, description: e.target.value }))
+                    }
+                    rows={3}
+                    className="w-full rounded-xl border border-[#e7ddd0] bg-white px-4 py-2.5 text-sm text-[#2c241c] placeholder:text-[#9a8f80] focus:outline-hidden focus:ring-3 focus:border-[#b89a6a] focus:ring-[#b89a6a]/20"
+                    placeholder="Item description"
+                  />
+                </div>
+
+                <div>
+                  <Label>Specification</Label>
+                  <input
+                    type="text"
+                    value={draft.specification}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, specification: e.target.value }))
+                    }
+                    className={fieldClass}
+                    placeholder="Specification"
+                  />
+                </div>
+
+                <div>
+                  <Label>Warranty</Label>
+                  <input
+                    type="text"
+                    value={draft.warranty}
+                    onChange={(e) =>
+                      setDraft((d) => ({ ...d, warranty: e.target.value }))
+                    }
+                    className={fieldClass}
+                    placeholder="e.g. 2 years — stored on the item"
+                  />
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <div className="mb-1.5 flex items-center gap-1.5">
+                      <Label className="mb-0">
+                        UOM<span className="text-[#b89a6a]">*</span>
+                      </Label>
+                      <PlusMini label="Add UOM" onClick={onQuickAddUom} />
+                    </div>
+                    <select
+                      value={draft.uom}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, uom: e.target.value }))
+                      }
+                      className={req(missingUom)}
+                    >
+                      <option value="">Select UOM</option>
+                      {uoms.map((u) => {
+                        const val = u.abbreviation || u.name;
+                        return (
+                          <option key={u.id} value={val}>
+                            {u.abbreviation
+                              ? `${u.name} (${u.abbreviation})`
+                              : u.name}
+                          </option>
+                        );
+                      })}
+                      {draft.uom &&
+                      !uoms.some(
+                        (u) => (u.abbreviation || u.name) === draft.uom
+                      ) ? (
+                        <option value={draft.uom}>{draft.uom}</option>
+                      ) : null}
+                    </select>
+                  </div>
+                  <div>
+                    <Label>
+                      Price<span className="text-[#b89a6a]">*</span>
+                    </Label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={draft.price}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, price: e.target.value }))
+                      }
+                      className={req(missingPrice)}
+                      placeholder="Price"
+                    />
+                  </div>
+                  <div>
+                    <Label>
+                      Quantity<span className="text-[#b89a6a]">*</span>
+                    </Label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={draft.qty}
+                      onChange={(e) =>
+                        setDraft((d) => ({ ...d, qty: e.target.value }))
+                      }
+                      className={req(missingQty)}
+                      placeholder="1"
+                    />
+                  </div>
+                </div>
+              </>
+            ) : null}
 
             <button
               type="button"
@@ -1178,7 +1288,7 @@ function ItemFormBody({
                   <div>
                     <div className="mb-1.5 flex items-center gap-1">
                       <Label className="mb-0">Tax</Label>
-                      <span className="text-[#E85D75]">
+                      <span className="text-[#b89a6a]">
                         <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
                           <path
                             d="M14 4h6v6M20 4l-9 9"
@@ -1246,7 +1356,7 @@ function ItemFormBody({
                               type="button"
                               title="Remove subitem"
                               onClick={() => onRemoveSubitem?.(sub.id)}
-                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#E85D75] hover:bg-[#E85D75]/10"
+                              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-[#b89a6a] hover:bg-[#2c241c]/10"
                             >
                               <svg
                                 width="14"
@@ -1269,7 +1379,7 @@ function ItemFormBody({
                     <button
                       type="button"
                       onClick={onAddSubitem}
-                      className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#E85D75]/10 text-sm font-medium text-[#E85D75] hover:bg-[#E85D75]/15"
+                      className="flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-[#2c241c]/10 text-sm font-medium text-[#b89a6a] hover:bg-[#2c241c]/15"
                     >
                       <span className="text-base leading-none">+</span>
                       Add Subitem
@@ -1285,7 +1395,7 @@ function ItemFormBody({
       <div className="flex items-center justify-end gap-4 border-t border-gray-100 px-5 py-4">
         <div className="mr-auto flex items-center gap-1.5 text-sm text-gray-700">
           <span>Price: ₹ {Math.round(total).toLocaleString("en-IN")}</span>
-          <span className="text-[#E85D75]" title="Includes margin, discount & subitems">
+          <span className="text-[#b89a6a]" title="Includes margin, discount & subitems">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
               <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.6" />
               <path
@@ -1633,6 +1743,11 @@ export default function MakerAddItemModal({
         onPickCatalogItem={() => setPickerTarget("main")}
         onCatalogChange={(id) => {
           setPickedIds([]);
+          const cat = catalogs.find((c) => c.id === id);
+          setDraft((d) => ({
+            ...d,
+            model: String(cat?.model || ""),
+          }));
           void loadCatalogItems(id);
         }}
         pickedIds={pickedIds}
@@ -1642,13 +1757,18 @@ export default function MakerAddItemModal({
               ? prev.filter((id) => id !== item.id)
               : [...prev, item.id]
           );
-          setDraft((d) => applyCatalogItem(item, d, categories));
+          const catModel = catalogs.find((c) => c.id === draft.catalogId)?.model;
+          setDraft((d) =>
+            applyCatalogItem(item, d, categories, catModel)
+          );
         }}
         onRemovePicked={(id) =>
           setPickedIds((prev) => prev.filter((x) => x !== id))
         }
+        onClearPicked={() => setPickedIds([])}
         onSubmit={() => {
           const catalogItems = itemsForCatalog(catalogs, draft.catalogId);
+          const catModel = catalogs.find((c) => c.id === draft.catalogId)?.model;
           const picked = initialItem
             ? []
             : pickedIds
@@ -1664,8 +1784,10 @@ export default function MakerAddItemModal({
                       ...blankDraft(draft.catalogId),
                       area: draft.area,
                       qty: "1",
+                      model: String(catModel || ""),
                     },
-                    categories
+                    categories,
+                    catModel
                   ),
                   catalogs
                 )
@@ -1715,9 +1837,14 @@ export default function MakerAddItemModal({
             onPickCatalogItem={() => setPickerTarget("sub")}
             onCatalogChange={(id) => void loadCatalogItems(id)}
             pickedIds={[]}
-            onTogglePicked={(item) =>
-              setSubDraft((d) => applyCatalogItem(item, d, categories))
-            }
+            onTogglePicked={(item) => {
+              const catModel = catalogs.find(
+                (c) => c.id === subDraft.catalogId
+              )?.model;
+              setSubDraft((d) =>
+                applyCatalogItem(item, d, categories, catModel)
+              );
+            }}
             onRemovePicked={() => undefined}
           />
         </div>
@@ -1740,14 +1867,23 @@ export default function MakerAddItemModal({
           onClose={() => setPickerTarget(null)}
           onPick={(item) => {
             if (pickerTarget === "sub") {
-              setSubDraft((d) => applyCatalogItem(item, d, categories));
+              const catModel = catalogs.find(
+                (c) => c.id === subDraft.catalogId
+              )?.model;
+              setSubDraft((d) =>
+                applyCatalogItem(item, d, categories, catModel)
+              );
               setPickerTarget(null);
               return;
             }
+            const catModel = catalogs.find((c) => c.id === draft.catalogId)
+              ?.model;
             setPickedIds((prev) =>
               prev.includes(item.id) ? prev : [...prev, item.id]
             );
-            setDraft((d) => applyCatalogItem(item, d, categories));
+            setDraft((d) =>
+              applyCatalogItem(item, d, categories, catModel)
+            );
             setPickerTarget(null);
           }}
         />

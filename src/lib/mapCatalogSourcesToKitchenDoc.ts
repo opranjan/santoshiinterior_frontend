@@ -33,9 +33,11 @@ export type QuotationCatalogItemLike = {
   code?: string;
   description?: string;
   specification?: string;
+  warranty?: string;
   price?: number | string;
   uom?: string;
   imageUrl?: string | null;
+  image?: string | null;
   sortOrder?: number;
 };
 
@@ -43,11 +45,14 @@ export type QuotationCatalogLike = {
   id?: string;
   name?: string;
   description?: string;
+  model?: string;
+  coverImage?: string | null;
   catalogItems?: QuotationCatalogItemLike[];
   items?: QuotationCatalogItemLike[] | number;
 };
 
-const ROWS_PER_PAGE = 4;
+/** One quotation catalog per table page (description lists its items). */
+const CATALOGS_PER_PAGE = 1;
 const VARIANTS: CatalogPageVariant[] = ["green", "yellow", "yellow", "blue", "blue", "blue", "blue"];
 
 function formatRate(price: number | string | undefined, uom?: string) {
@@ -60,16 +65,23 @@ function formatRate(price: number | string | undefined, uom?: string) {
   return `${amount} ${unit}`;
 }
 
-function rowDescription(item: QuotationCatalogItemLike) {
-  const name = String(item.name || "").trim();
+function formatMoney(price: number | string | undefined) {
+  const n = typeof price === "number" ? price : Number(price);
+  if (!Number.isFinite(n)) return String(price || "").trim();
+  return String(Math.round(n));
+}
+
+function itemDescriptionText(item: QuotationCatalogItemLike) {
   const description = String(item.description || "").trim();
   const specification = String(item.specification || "").trim();
-  const parts = [name, description, specification].filter(Boolean);
-  // Prefer BOQ-style text: description/spec first when name is short accessory label
-  if (description && name && description.length > name.length) {
-    return [description, specification].filter(Boolean).join("\n");
-  }
-  return parts.join(" — ");
+  return [description, specification].filter(Boolean).join("\n");
+}
+
+function rowDescription(item: QuotationCatalogItemLike) {
+  const name = String(item.name || "").trim();
+  const body = itemDescriptionText(item);
+  if (body) return body;
+  return name;
 }
 
 function picturesFromUrl(url?: string | null): CatalogPicture[] {
@@ -78,6 +90,85 @@ function picturesFromUrl(url?: string | null): CatalogPicture[] {
   return [{ id: catalogId(), url: resolved }];
 }
 
+function itemImageUrl(item: QuotationCatalogItemLike) {
+  return designAssetUrl(item.imageUrl || item.image || "") || "";
+}
+
+function catalogToRow(
+  catalog: QuotationCatalogLike,
+  pageId: string,
+  sr: number
+): CatalogRow {
+  const items = extractQuotationItems(catalog);
+  const catalogIdStr = catalog.id ? String(catalog.id) : "";
+  const total = items.reduce((sum, item) => {
+    const n = typeof item.price === "number" ? item.price : Number(item.price);
+    return sum + (Number.isFinite(n) ? n : 0);
+  }, 0);
+  const model =
+    String(catalog.model || "").trim() ||
+    String(catalog.name || "").trim() ||
+    `Catalog ${sr}`;
+  const lineItems = items.map((item, idx) => {
+    const body = itemDescriptionText(item) || String(item.name || "").trim();
+    const numbered = body ? `${idx + 1}) ${body}` : `${idx + 1})`;
+    return {
+      id: catalogId(),
+      sourceItemId: item.id ? String(item.id) : undefined,
+      text: numbered,
+      name: String(item.name || "").trim() || undefined,
+      warranty: String(item.warranty || "").trim() || undefined,
+      price: formatMoney(item.price) || undefined,
+      imageUrl: itemImageUrl(item) || undefined,
+    };
+  });
+  const descriptionFallback = lineItems
+    .map((row) => [row.text, row.name].filter(Boolean).join("\n"))
+    .join("\n\n");
+
+  return {
+    id: catalogId(),
+    pageId,
+    sr,
+    model,
+    rate: total > 0 ? `total ${Math.round(total)}` : "",
+    description: descriptionFallback,
+    pictures: picturesFromUrl(catalog.coverImage),
+    lineItems,
+    sourceCatalogId: catalogIdStr || undefined,
+  };
+}
+
+function chunkCatalogsIntoPages(catalogs: QuotationCatalogLike[]): {
+  pages: CatalogTablePage[];
+  rows: CatalogRow[];
+} {
+  const pages: CatalogTablePage[] = [];
+  const rows: CatalogRow[] = [];
+  if (!catalogs.length) {
+    const pageId = catalogId();
+    pages.push({ id: pageId, variant: "green", showIntro: true });
+    return { pages, rows };
+  }
+
+  for (let i = 0; i < catalogs.length; i += CATALOGS_PER_PAGE) {
+    const slice = catalogs.slice(i, i + CATALOGS_PER_PAGE);
+    const pageIndex = pages.length;
+    const pageId = catalogId();
+    pages.push({
+      id: pageId,
+      variant: VARIANTS[Math.min(pageIndex, VARIANTS.length - 1)] || "yellow",
+      showIntro: pageIndex === 0,
+    });
+    slice.forEach((catalog, idx) => {
+      rows.push(catalogToRow(catalog, pageId, i + idx + 1));
+    });
+  }
+
+  return { pages, rows: renumberCatalogRows(rows) };
+}
+
+/** @deprecated kept for modular append helpers that still build item rows */
 function chunkIntoPages(items: QuotationCatalogItemLike[]): {
   pages: CatalogTablePage[];
   rows: CatalogRow[];
@@ -90,6 +181,7 @@ function chunkIntoPages(items: QuotationCatalogItemLike[]): {
     return { pages, rows };
   }
 
+  const ROWS_PER_PAGE = 4;
   for (let i = 0; i < items.length; i += ROWS_PER_PAGE) {
     const slice = items.slice(i, i + ROWS_PER_PAGE);
     const pageIndex = pages.length;
@@ -134,37 +226,58 @@ export function extractQuotationItems(catalog: QuotationCatalogLike | null | und
   });
 }
 
-/** Replace PDF table pages/rows from a quotation catalog (master line items). */
-export function applyQuotationCatalogToDoc(
+/**
+ * Replace PDF table with quotation catalog rows.
+ * Each catalog = one row; Description lists that catalog’s items.
+ */
+export function applyQuotationCatalogsToDoc(
   doc: KitchenCatalogDoc,
-  catalog: QuotationCatalogLike
+  catalogs: QuotationCatalogLike[]
 ): KitchenCatalogDoc {
-  const items = extractQuotationItems(catalog);
-  const catalogIdStr = catalog.id ? String(catalog.id) : "";
-  const { pages, rows: rawRows } = chunkIntoPages(items);
-  const rows = rawRows.map((row) => ({
-    ...row,
-    sourceCatalogId: catalogIdStr || row.sourceCatalogId,
-  }));
-  const name = String(catalog.name || "").trim();
-  const description = String(catalog.description || "").trim();
+  const list = catalogs.filter(Boolean);
+  const { pages, rows } = chunkCatalogsIntoPages(list);
+  const first = list[0];
+  const name = String(first?.name || "").trim();
+  const description = String(first?.description || "").trim();
+  const label =
+    list.length > 1
+      ? `Quotation catalogs · ${list.length}`
+      : name || "Quotation catalog";
 
   return {
     ...doc,
     layoutMode: "material",
     dataSource: {
       kind: "quotation",
-      quotationCatalogId: catalogIdStr || undefined,
-      label: name || "Quotation catalog",
+      quotationCatalogId: first?.id ? String(first.id) : undefined,
+      label,
     },
     coverTitle: doc.coverTitle || "CATALOG",
-    coverSubtitle: name ? name.toUpperCase() : doc.coverSubtitle,
-    sectionBanner: name ? name.toUpperCase() : doc.sectionBanner,
+    coverSubtitle:
+      list.length === 1 && name
+        ? name.toUpperCase()
+        : list.length > 1
+          ? "QUOTATION CATALOGS"
+          : doc.coverSubtitle,
+    sectionBanner:
+      list.length === 1 && name
+        ? name.toUpperCase()
+        : list.length > 1
+          ? "QUOTATION CATALOGS"
+          : doc.sectionBanner,
     sectionTag: "QUOTATION CATALOG",
     closingBody: description || doc.closingBody,
     pages,
     rows,
   };
+}
+
+/** Load a single quotation catalog as one PDF row (items in Description). */
+export function applyQuotationCatalogToDoc(
+  doc: KitchenCatalogDoc,
+  catalog: QuotationCatalogLike
+): KitchenCatalogDoc {
+  return applyQuotationCatalogsToDoc(doc, [catalog]);
 }
 
 /** Apply modular catalog branding (cover / section) without touching rows. */

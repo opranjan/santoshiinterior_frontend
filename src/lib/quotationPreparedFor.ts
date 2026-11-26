@@ -198,14 +198,35 @@ function fillMissingImagesFromTemplate(
   return blocks.map((block) => {
     if (block.type !== "banner" && block.type !== "image") return block;
     if (isPersistedImageUrl(block.imageUrl)) {
-      return { ...block, imageUrl: resolveQuotationImageUrl(block.imageUrl) };
+      const resolved = {
+        ...block,
+        imageUrl: resolveQuotationImageUrl(block.imageUrl),
+      };
+      if (block.type === "banner" && block.logoUrl) {
+        return {
+          ...resolved,
+          logoUrl: resolveQuotationImageUrl(block.logoUrl),
+        };
+      }
+      return resolved;
     }
     const fromTemplate = takeMatch(block);
     if (fromTemplate && "imageUrl" in fromTemplate) {
-      return {
+      const merged = {
         ...block,
         imageUrl: resolveQuotationImageUrl(fromTemplate.imageUrl),
       };
+      if (
+        block.type === "banner" &&
+        fromTemplate.type === "banner" &&
+        fromTemplate.logoUrl
+      ) {
+        return {
+          ...merged,
+          logoUrl: resolveQuotationImageUrl(fromTemplate.logoUrl),
+        };
+      }
+      return merged;
     }
     return block;
   });
@@ -218,7 +239,16 @@ export function buildLayoutFromTemplate(
   if (!templateBlocks.length) return [];
   return applyClientToLayoutBlocks(
     templateBlocks.map((block) => {
-      if (block.type === "banner" || block.type === "image") {
+      if (block.type === "banner") {
+        return {
+          ...block,
+          imageUrl: resolveQuotationImageUrl(block.imageUrl),
+          logoUrl: block.logoUrl
+            ? resolveQuotationImageUrl(block.logoUrl)
+            : block.logoUrl,
+        };
+      }
+      if (block.type === "image") {
         return {
           ...block,
           imageUrl: resolveQuotationImageUrl(block.imageUrl),

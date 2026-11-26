@@ -198,8 +198,89 @@ const PRINT_STYLES = `
   .variant-blue .catalog-table td { background: #fff !important; }
   .col-sr { width: 10mm; text-align: center; font-weight: 800; }
   .col-rate { width: 28mm; text-align: center; font-weight: 700; }
-  .col-model { width: 18mm; text-align: center; font-weight: 800; }
-  .col-pics { width: 42%; }
+  .col-model { width: 22mm; text-align: center; font-weight: 800; }
+  .col-pics { width: 32%; }
+  .catalog-desc-cell {
+    padding: 1.5mm !important;
+    vertical-align: top;
+    overflow: visible !important;
+  }
+  .catalog-desc-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4mm;
+    background: #f7f3ec !important;
+    color: #1a1410 !important;
+    border: 0.3mm solid #eadfcf;
+    padding: 2.5mm;
+    overflow: visible !important;
+    max-height: none !important;
+  }
+  .catalog-desc-item {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5mm;
+    overflow: visible !important;
+    page-break-inside: avoid;
+    border-bottom: 0.3mm solid #eadfcf;
+    padding-bottom: 2.5mm;
+  }
+  .catalog-desc-item:last-child {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .catalog-desc-text,
+  .catalog-desc-text div,
+  .catalog-desc-textarea {
+    color: #1a1410 !important;
+    font-size: 7pt;
+    line-height: 1.35;
+    white-space: pre-wrap;
+    overflow: visible !important;
+    height: auto !important;
+  }
+  .catalog-desc-name {
+    color: #1a1410 !important;
+    font-size: 8pt;
+    font-weight: 700;
+  }
+  .catalog-desc-media-row {
+    display: flex;
+    align-items: center;
+    gap: 3mm;
+  }
+  .catalog-desc-thumb {
+    width: 16mm;
+    height: 16mm;
+    object-fit: cover;
+    border: 0.3mm solid #d9c7a8;
+    background: #fff !important;
+    flex-shrink: 0;
+  }
+  .catalog-desc-thumb-empty { display: none; }
+  .catalog-desc-add-image { display: none !important; }
+  .catalog-desc-warranty,
+  .catalog-desc-warranty span,
+  .catalog-desc-warranty div {
+    color: #1a1410 !important;
+    font-size: 11pt;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  .catalog-desc-price,
+  .catalog-desc-price span,
+  .catalog-desc-price div {
+    color: #1a1410 !important;
+    font-size: 8pt;
+    font-weight: 600;
+  }
+  .catalog-hero-pic {
+    width: 100%;
+    max-height: 42mm;
+    object-fit: cover;
+    border: 0.3mm solid #e2b84c;
+    display: block;
+  }
   .pic-grid {
     display: flex;
     flex-wrap: wrap;

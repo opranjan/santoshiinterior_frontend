@@ -17,13 +17,15 @@ import MakerLayoutCanvas, {
   createDefaultLayout,
   createFlowBlock,
   createFreeImage,
+  ensureBrandBanner,
   type FlowBlock,
   type FreeImageBlock,
 } from "./MakerLayoutCanvas";
 import MakerAddItemModal, {
   type MakerAddItemResult,
 } from "./MakerAddItemModal";
-import { printQuotationSheet } from "@/lib/quotationPrint";
+import { buildQuotationPdf } from "@/lib/quotationPrint";
+import QuotationPdfPreviewModal from "./QuotationPdfPreviewModal";
 import {
   buildMakerLayoutPayload,
   parseMakerLayout,
@@ -50,16 +52,25 @@ type MakerItem = {
   qty: number;
   imageUrl?: string;
   parentId?: string;
+  catalogId?: string;
+  catalogItemId?: string;
+  model?: string;
+  warranty?: string;
+  sku?: string;
+  priceType?: string;
+  descriptionItems?: MakerAddItemResult["descriptionItems"];
 };
 
 type ColumnKey =
   | "image"
   | "area"
   | "category"
+  | "model"
   | "code"
   | "name"
   | "description"
   | "specification"
+  | "warranty"
   | "unitPrice"
   | "uom"
   | "qty"
@@ -68,38 +79,43 @@ type ColumnKey =
 
 type TemplateOption = { id: string; name: string };
 
-const accent = "#E85D75";
+const accent = "#171717";
 const QUOTATION_SETTINGS_PATH = "/settings/quotations/settings";
 
+/** Column labels aligned with Quotation Catalog item fields */
 const COLUMN_DEFS: Array<{ key: ColumnKey; label: string; defaultOn: boolean }> =
   [
     { key: "image", label: "Image", defaultOn: true },
     { key: "area", label: "Area", defaultOn: true },
-    { key: "category", label: "Category", defaultOn: true },
-    { key: "name", label: "Item", defaultOn: true },
+    { key: "category", label: "Catalog", defaultOn: true },
+    { key: "model", label: "Model", defaultOn: true },
+    { key: "name", label: "Item Name", defaultOn: true },
     { key: "description", label: "Description", defaultOn: true },
-    { key: "code", label: "Code", defaultOn: false },
+    { key: "warranty", label: "Warranty", defaultOn: true },
+    { key: "code", label: "SKU / Code", defaultOn: false },
     { key: "specification", label: "Specification", defaultOn: false },
-    { key: "unitPrice", label: "Unit Price", defaultOn: true },
+    { key: "unitPrice", label: "Price", defaultOn: true },
     { key: "uom", label: "UOM", defaultOn: true },
     { key: "qty", label: "Qty", defaultOn: true },
-    { key: "basePrice", label: "Base Price", defaultOn: true },
-    { key: "finalPrice", label: "Final Price", defaultOn: true },
+    { key: "basePrice", label: "Amount", defaultOn: false },
+    { key: "finalPrice", label: "Total", defaultOn: true },
   ];
 
 const HEADER_LABEL: Record<ColumnKey, string> = {
   image: "Image",
   area: "Area",
-  category: "Category",
-  code: "Code",
-  name: "Name",
+  category: "Catalog",
+  model: "Model",
+  code: "SKU / Code",
+  name: "Item Name",
   description: "Description",
   specification: "Specification",
-  unitPrice: "Unit Price",
+  warranty: "Warranty",
+  unitPrice: "Price",
   uom: "UOM",
   qty: "Qty",
-  basePrice: "Base Price",
-  finalPrice: "Final Price",
+  basePrice: "Amount",
+  finalPrice: "Total",
 };
 
 function makerItemToResult(item: MakerItem): MakerAddItemResult {
@@ -108,15 +124,21 @@ function makerItemToResult(item: MakerItem): MakerAddItemResult {
     category: item.category,
     subCategory: "",
     code: item.code,
-    catalogId: "",
-    catalogName: "",
+    catalogId: item.catalogId || "",
+    catalogName: item.category || "",
+    catalogItemId: item.catalogItemId,
     name: item.name,
     description: item.description,
     specification: item.specification,
+    model: item.model,
+    warranty: item.warranty,
+    sku: item.sku,
+    priceType: item.priceType,
     unitPrice: item.unitPrice,
     uom: item.uom,
     qty: item.qty,
     imageUrl: item.imageUrl,
+    descriptionItems: item.descriptionItems,
     margin: 0,
     marginUnit: "%",
     discount: 0,
@@ -161,7 +183,7 @@ function EmptyItemsArt() {
         <circle cx="58" cy="58" r="18" fill="#FEE2E2" />
         <path
           d="M58 48v12M52 58h12"
-          stroke="#E85D75"
+          stroke="#171717"
           strokeWidth="2.4"
           strokeLinecap="round"
         />
@@ -170,7 +192,7 @@ function EmptyItemsArt() {
           y="78"
           textAnchor="middle"
           fontSize="14"
-          fill="#E85D75"
+          fill="#171717"
           fontWeight="700"
         >
           %
@@ -199,6 +221,12 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
   const [moreOpen, setMoreOpen] = useState(false);
   const [analysisOpen, setAnalysisOpen] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [pdfPreviewOpen, setPdfPreviewOpen] = useState(false);
+  const [pdfPreviewLoading, setPdfPreviewLoading] = useState(false);
+  const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [pdfPreviewName, setPdfPreviewName] = useState(
+    "Santoshi-Interiors-Quotation.pdf"
+  );
   const moreRef = useRef<HTMLDivElement>(null);
   const [layoutBlocks, setLayoutBlocks] = useState<FlowBlock[]>(() =>
     createDefaultLayout()
@@ -342,7 +370,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         );
       }
 
-      setLayoutBlocks(resolvedBlocks);
+      setLayoutBlocks(ensureBrandBanner(resolvedBlocks));
       setFreeImages(savedLayout?.freeImages ?? []);
       if (savedLayout?.settings) {
         setSettings(savedLayout.settings);
@@ -355,18 +383,30 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         ? ((raw as { items: Array<Record<string, unknown>> }).items || []).map(
             (it, i) => {
               const desc = String(it.description || "");
+              const snap = (it.snapshotJson || {}) as Record<string, unknown>;
               return {
                 id: String(it.id || `item-${i}`),
                 area: String(it.area || ""),
                 category: String(it.category || ""),
-                code: String(it.code || ""),
-                name: desc || `Item ${i + 1}`,
-                description: desc,
-                specification: String(it.specification || ""),
+                code: String(it.snapshotSku || it.code || ""),
+                name: String(it.snapshotName || desc || `Item ${i + 1}`),
+                description: String(it.snapshotDescription || desc),
+                specification: String(snap.specification || it.specification || ""),
                 unitPrice: Number(it.rate || 0),
                 uom: String(it.unit || "Nos"),
                 qty: Number(it.qty || 1),
                 imageUrl: it.imageUrl ? designAssetUrl(String(it.imageUrl)) : undefined,
+                catalogId: it.catalogId ? String(it.catalogId) : undefined,
+                catalogItemId: it.catalogItemId
+                  ? String(it.catalogItemId)
+                  : undefined,
+                model: String(it.snapshotModel || snap.model || ""),
+                warranty: String(it.snapshotWarranty || snap.warranty || ""),
+                sku: String(it.snapshotSku || snap.sku || ""),
+                priceType: String(it.snapshotPriceType || snap.priceType || ""),
+                descriptionItems: Array.isArray(snap.descriptionItems)
+                  ? (snap.descriptionItems as MakerItem["descriptionItems"])
+                  : undefined,
               } satisfies MakerItem;
             }
           )
@@ -426,9 +466,11 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         if (cancelled) return;
         if (Array.isArray(tpl.layout) && tpl.layout.length) {
           setLayoutBlocks(
-            buildLayoutFromTemplate(
-              tpl.layout as FlowBlock[],
-              preparedContextRef.current
+            ensureBrandBanner(
+              buildLayoutFromTemplate(
+                tpl.layout as FlowBlock[],
+                preparedContextRef.current
+              )
             )
           );
           setFreeImages([]);
@@ -491,7 +533,9 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
   );
   const categoryOptions = useMemo(
     () =>
-      Array.from(new Set(items.map((i) => i.category).filter(Boolean))).sort(),
+      Array.from(
+        new Set(items.map((i) => i.category).filter(Boolean))
+      ).sort((a, b) => a.localeCompare(b)),
     [items]
   );
 
@@ -506,7 +550,13 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         item.description.toLowerCase().includes(q) ||
         item.area.toLowerCase().includes(q) ||
         item.category.toLowerCase().includes(q) ||
-        item.code.toLowerCase().includes(q)
+        item.code.toLowerCase().includes(q) ||
+        String(item.model || "")
+          .toLowerCase()
+          .includes(q) ||
+        String(item.warranty || "")
+          .toLowerCase()
+          .includes(q)
       );
     });
   }, [items, search, areaFilter, categoryFilter]);
@@ -599,6 +649,13 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         uom: row.uom,
         qty: row.qty,
         imageUrl: row.imageUrl || "",
+        catalogId: row.catalogId,
+        catalogItemId: row.catalogItemId,
+        model: row.model,
+        warranty: row.warranty,
+        sku: row.sku,
+        priceType: row.priceType,
+        descriptionItems: row.descriptionItems,
       });
       flash("Item updated");
       setEditingItemId(null);
@@ -621,6 +678,13 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         uom: itemRow.uom,
         qty: itemRow.qty,
         imageUrl: itemRow.imageUrl,
+        catalogId: itemRow.catalogId,
+        catalogItemId: itemRow.catalogItemId,
+        model: itemRow.model,
+        warranty: itemRow.warranty,
+        sku: itemRow.sku,
+        priceType: itemRow.priceType,
+        descriptionItems: itemRow.descriptionItems,
       });
       itemRow.subItems.forEach((sub, i) => {
         next.push({
@@ -635,6 +699,13 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
           uom: sub.uom,
           qty: sub.qty,
           imageUrl: sub.imageUrl,
+          catalogId: sub.catalogId || itemRow.catalogId,
+          catalogItemId: sub.catalogItemId,
+          model: sub.model,
+          warranty: sub.warranty,
+          sku: sub.sku,
+          priceType: sub.priceType,
+          descriptionItems: sub.descriptionItems,
           parentId,
         });
       });
@@ -780,12 +851,29 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
       setItems(savedItems);
       await quotationsApi.update(quotation.id, {
         items: savedItems.map((i, index) => ({
+          catalogItemId: i.catalogItemId || null,
+          catalogId: i.catalogId || null,
           description: i.description || i.name || `Item ${index + 1}`,
           unit: i.uom,
           qty: i.qty,
           rate: i.unitPrice,
           amount: itemBase(i),
           imageUrl: i.imageUrl || null,
+          snapshotName: i.name || null,
+          snapshotDescription: i.description || i.name || null,
+          snapshotModel: i.model || null,
+          snapshotSku: i.sku || i.code || null,
+          snapshotWarranty: i.warranty || null,
+          snapshotPriceType: i.priceType || null,
+          snapshotJson: {
+            name: i.name,
+            specification: i.specification,
+            model: i.model,
+            warranty: i.warranty,
+            sku: i.sku || i.code,
+            priceType: i.priceType,
+            descriptionItems: i.descriptionItems || [],
+          },
           sortOrder: index,
         })),
         amount: analysis.finalPrice,
@@ -805,22 +893,67 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
     }
   };
 
+  const closePdfPreview = () => {
+    setPdfPreviewOpen(false);
+    setPdfPreviewLoading(false);
+    if (pdfPreviewUrl) {
+      URL.revokeObjectURL(pdfPreviewUrl);
+      setPdfPreviewUrl(null);
+    }
+  };
+
+  const handleDownloadPdfFile = () => {
+    if (!pdfPreviewUrl) return;
+    const a = document.createElement("a");
+    a.href = pdfPreviewUrl;
+    a.download = pdfPreviewName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    flash("PDF downloaded");
+  };
+
   const handleDownload = () => {
-    const runPrint = async () => {
-      const title = quotation
-        ? `Quotation — ${quotation.clientName || quotation.title || "Santoshi Interior"}`
-        : "Quotation — Santoshi Interior";
-      await printQuotationSheet(title);
+    const runPreview = async () => {
+      try {
+        if (pdfPreviewUrl) {
+          URL.revokeObjectURL(pdfPreviewUrl);
+          setPdfPreviewUrl(null);
+        }
+        setPdfPreviewOpen(true);
+        setPdfPreviewLoading(true);
+        flash("Preparing PDF preview…");
+
+        const client =
+          quotation?.clientName || quotation?.title || "Quotation";
+        const safe = String(client)
+          .replace(/[<>:"/\\|?*]+/g, "-")
+          .trim()
+          .slice(0, 60);
+        const name = `Santoshi-Interiors-${safe || "Quotation"}.pdf`;
+        setPdfPreviewName(name);
+
+        const result = await buildQuotationPdf(name);
+        setPdfPreviewUrl(result.url);
+        setPdfPreviewName(result.filename);
+        flash("PDF preview ready");
+      } catch (err) {
+        console.error("PDF preview failed", err);
+        setPdfPreviewOpen(false);
+        flash(err instanceof Error ? err.message : "Failed to create PDF");
+      } finally {
+        setPdfPreviewLoading(false);
+      }
     };
 
     if (view !== "preview") {
       setView("preview");
       window.setTimeout(() => {
-        void runPrint();
-      }, 600);
+        void runPreview();
+      }, 700);
       return;
     }
-    void runPrint();
+    void runPreview();
   };
 
   const handleCopyLink = async () => {
@@ -845,7 +978,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
 
   const renderCell = (item: MakerItem, key: ColumnKey) => {
     const cellInput =
-      "h-9 w-full min-w-[72px] rounded-md border border-transparent bg-transparent px-1.5 text-sm text-gray-800 hover:border-gray-200 focus:border-[#E85D75] focus:outline-hidden";
+      "h-9 w-full min-w-[72px] rounded-md border border-transparent bg-transparent px-1.5 text-sm text-gray-800 hover:border-gray-200 focus:border-[#171717] focus:outline-hidden";
     switch (key) {
       case "image":
         return (
@@ -868,7 +1001,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
               <button
                 type="button"
                 onClick={() => pickItemImage(item.id)}
-                className="rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-gray-700 hover:border-[#E85D75] hover:text-[#E85D75]"
+                className="rounded-md border border-gray-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-gray-700 hover:border-[#171717] hover:text-[#171717]"
               >
                 {item.imageUrl ? "Replace" : "Add"}
               </button>
@@ -901,8 +1034,19 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
           <input
             value={item.category}
             onChange={(e) => updateItem(item.id, { category: e.target.value })}
-            className={cellInput}
+            className={`${cellInput} min-w-[100px]`}
+            placeholder="Catalog"
+            title="Quotation catalog name"
+          />
+        );
+      case "model":
+        return (
+          <input
+            value={item.model || ""}
+            onChange={(e) => updateItem(item.id, { model: e.target.value })}
+            className={`${cellInput} min-w-[90px]`}
             placeholder="—"
+            title="Catalog model / series"
           />
         );
       case "code":
@@ -911,7 +1055,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
             value={item.code}
             onChange={(e) => updateItem(item.id, { code: e.target.value })}
             className={cellInput}
-            placeholder="—"
+            placeholder="SKU"
           />
         );
       case "name":
@@ -924,7 +1068,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                 description: item.description || e.target.value,
               })
             }
-            className={`${cellInput} min-w-[120px] font-medium`}
+            className={`${cellInput} min-w-[140px] font-medium`}
             placeholder="Item name"
           />
         );
@@ -936,8 +1080,8 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
               updateItem(item.id, { description: e.target.value })
             }
             rows={2}
-            className="min-h-9 min-w-[180px] w-full resize-y rounded-md border border-transparent bg-transparent px-1.5 py-1.5 text-sm text-gray-800 hover:border-gray-200 focus:border-[#E85D75] focus:outline-hidden"
-            placeholder="Description"
+            className="min-h-9 min-w-[180px] w-full resize-y rounded-md border border-transparent bg-transparent px-1.5 py-1.5 text-sm text-gray-800 hover:border-gray-200 focus:border-[#171717] focus:outline-hidden"
+            placeholder="Item description"
           />
         );
       case "specification":
@@ -949,6 +1093,16 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
             }
             className={`${cellInput} min-w-[120px]`}
             placeholder="—"
+          />
+        );
+      case "warranty":
+        return (
+          <input
+            value={item.warranty || ""}
+            onChange={(e) => updateItem(item.id, { warranty: e.target.value })}
+            className={`${cellInput} min-w-[100px]`}
+            placeholder="e.g. 2 years"
+            title="Warranty from catalog item"
           />
         );
       case "unitPrice":
@@ -1018,7 +1172,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
       <div className="rounded-xl border border-red-200 bg-red-50 p-6 text-sm text-red-600">
         {error || "Quotation not found"}
         <div className="mt-3">
-          <Link href="/quotations" className="font-medium text-[#E85D75]">
+          <Link href="/quotations" className="font-medium text-[#171717]">
             ← Back to quotations
           </Link>
         </div>
@@ -1094,7 +1248,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                 onClick={() => setView(tab.id)}
                 className={`inline-flex h-8 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium sm:text-sm ${
                   active
-                    ? "text-[#E85D75]"
+                    ? "text-[#171717]"
                     : "text-gray-500 hover:bg-gray-50 hover:text-gray-700"
                 }`}
               >
@@ -1157,8 +1311,8 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
             type="button"
             onClick={handleDownload}
             className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
-            title="Download / Print"
-            aria-label="Download"
+            title="Preview & download PDF"
+            aria-label="Preview PDF"
           >
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
               <path
@@ -1264,12 +1418,12 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
           <button
             type="button"
             onClick={() => router.push(QUOTATION_SETTINGS_PATH)}
-            className="flex w-full items-center justify-between border-b border-[#E85D75]/20 bg-[#E85D75]/10 px-4 py-3 text-left transition hover:bg-[#E85D75]/15"
+            className="flex w-full items-center justify-between border-b border-[#171717]/20 bg-[#171717]/10 px-4 py-3 text-left transition hover:bg-[#171717]/15"
           >
             <p className="text-sm font-semibold" style={{ color: accent }}>
               Settings
             </p>
-            <span className="text-[#E85D75]" aria-hidden="true">
+            <span className="text-[#171717]" aria-hidden="true">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
                 <path
                   d="M14 5h5v5M19 5l-9 9M10 5H6a1 1 0 00-1 1v12a1 1 0 001 1h12a1 1 0 001-1v-4"
@@ -1282,7 +1436,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
           </button>
 
           <div className="p-4">
-            <div className="flex items-start justify-between gap-2 rounded-xl border border-gray-100 bg-[#E85D75]/[0.04] p-3">
+            <div className="flex items-start justify-between gap-2 rounded-xl border border-gray-100 bg-[#171717]/[0.04] p-3">
               <div>
                 <p className="text-sm font-medium text-gray-800">
                   Settings &amp; Summary
@@ -1313,7 +1467,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
             <div className="mt-4">
               <p className="mb-1.5 text-sm text-gray-600">Quotation Template:</p>
               <div className="relative">
-                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#E85D75]">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#171717]">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
                     <path
                       d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8l-6-6z"
@@ -1335,7 +1489,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                     applyTemplateOnChange.current = true;
                     setTemplateId(e.target.value);
                   }}
-                  className="h-11 w-full appearance-none rounded-lg border border-[#E85D75]/40 bg-white py-2 pl-10 pr-8 text-sm text-gray-700 focus:border-[#E85D75] focus:outline-hidden"
+                  className="h-11 w-full appearance-none rounded-lg border border-[#171717]/40 bg-white py-2 pl-10 pr-8 text-sm text-gray-700 focus:border-[#171717] focus:outline-hidden"
                 >
                   <option value="">Select a template</option>
                   {templates.map((t) => (
@@ -1444,7 +1598,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                       }}
                       className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-sm ${
                         columnsOpen
-                          ? "border-[#E85D75] text-[#E85D75]"
+                          ? "border-[#171717] text-[#171717]"
                           : "border-gray-200 text-gray-600 hover:bg-gray-50"
                       }`}
                     >
@@ -1474,7 +1628,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                                   [col.key]: e.target.checked,
                                 }))
                               }
-                              className="h-4 w-4 rounded border-gray-300 accent-[#E85D75]"
+                              className="h-4 w-4 rounded border-gray-300 accent-[#171717]"
                             />
                             {col.label}
                           </label>
@@ -1491,7 +1645,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                     }}
                     className={`inline-flex h-9 w-9 items-center justify-center rounded-lg border ${
                       filterOpen || areaFilter || categoryFilter
-                        ? "border-[#E85D75] text-[#E85D75]"
+                        ? "border-[#171717] text-[#171717]"
                         : "border-gray-200 text-gray-500 hover:bg-gray-50"
                     }`}
                     title="Filters"
@@ -1516,7 +1670,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                         if (!search) setSearchOpen(false);
                       }}
                       placeholder="Search items…"
-                      className="h-9 w-40 rounded-lg border border-gray-200 px-3 text-sm focus:border-[#E85D75] focus:outline-hidden sm:w-52"
+                      className="h-9 w-40 rounded-lg border border-gray-200 px-3 text-sm focus:border-[#171717] focus:outline-hidden sm:w-52"
                     />
                   ) : (
                     <button
@@ -1547,7 +1701,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
               </div>
 
               {Object.values(selected).some(Boolean) ? (
-                <div className="flex items-center justify-between gap-3 border-b border-[#E85D75]/20 bg-[#E85D75]/5 px-4 py-2">
+                <div className="flex items-center justify-between gap-3 border-b border-[#171717]/20 bg-[#171717]/5 px-4 py-2">
                   <p className="text-sm text-gray-700">
                     {Object.values(selected).filter(Boolean).length} selected
                   </p>
@@ -1580,7 +1734,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                   </div>
                   <div>
                     <label className="mb-1 block text-xs text-gray-500">
-                      Category
+                      Catalog
                     </label>
                     <select
                       value={categoryFilter}
@@ -1599,7 +1753,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                     <button
                       type="button"
                       onClick={clearFilters}
-                      className="h-9 text-sm text-[#E85D75] hover:underline"
+                      className="h-9 text-sm text-[#171717] hover:underline"
                     >
                       Clear filters
                     </button>
@@ -1626,7 +1780,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                                 return next;
                               });
                             }}
-                            className="h-4 w-4 rounded border-gray-300 accent-[#E85D75]"
+                            className="h-4 w-4 rounded border-gray-300 accent-[#171717]"
                           />
                         </th>
                         <th className="whitespace-nowrap px-2 py-3">S.No.</th>
@@ -1658,7 +1812,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                                     [item.id]: e.target.checked,
                                   }))
                                 }
-                                className="h-4 w-4 rounded border-gray-300 accent-[#E85D75]"
+                                className="h-4 w-4 rounded border-gray-300 accent-[#171717]"
                               />
                             </td>
                             <td className="px-2 py-2 text-sm text-gray-500">
@@ -1674,7 +1828,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                                 <button
                                   type="button"
                                   onClick={() => openEditItem(item)}
-                                  className="rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:border-[#E85D75] hover:text-[#E85D75]"
+                                  className="rounded-md border border-gray-200 bg-white px-2 py-1 text-[11px] font-medium text-gray-700 hover:border-[#171717] hover:text-[#171717]"
                                 >
                                   Edit
                                 </button>
@@ -1713,7 +1867,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                         <button
                           type="button"
                           onClick={clearFilters}
-                          className="mt-4 text-sm font-medium text-[#E85D75] hover:underline"
+                          className="mt-4 text-sm font-medium text-[#171717] hover:underline"
                         >
                           Clear filters
                         </button>
@@ -1754,11 +1908,12 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                   onClick={openAddItem}
                   className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm text-gray-800 hover:bg-gray-50"
                 >
-                  <span className="text-[#E85D75]">+</span> Add Item
+                  <span className="text-[#171717]">+</span> Add Item
                 </button>
                 <p className="border-t border-gray-100 px-4 pt-2 text-[10px] font-semibold uppercase tracking-wide text-gray-400">
                   Layout sections
                 </p>
+                <button type="button" onClick={() => addSection("banner")} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">Brand header</button>
                 <button type="button" onClick={() => addSection("richtext")} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">Text section</button>
                 <button type="button" onClick={() => addSection("imageFull")} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">Add image (full width)</button>
                 <button type="button" onClick={() => addSection("imageHalf")} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">Add image (half)</button>
@@ -1795,7 +1950,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                     setFabOpen(false);
                     flash("AI Quotation coming soon");
                   }}
-                  className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-medium text-[#E85D75] hover:bg-[#E85D75]/5"
+                  className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm font-medium text-[#171717] hover:bg-[#171717]/5"
                 >
                   AI Quotation
                 </button>
@@ -1847,6 +2002,15 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
           setSettingsOpen(false);
           flash("Settings saved");
         }}
+      />
+
+      <QuotationPdfPreviewModal
+        open={pdfPreviewOpen}
+        url={pdfPreviewUrl}
+        filename={pdfPreviewName}
+        loading={pdfPreviewLoading}
+        onClose={closePdfPreview}
+        onDownload={handleDownloadPdfFile}
       />
 
       <input

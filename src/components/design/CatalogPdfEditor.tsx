@@ -10,33 +10,22 @@ import {
   renumberCatalogRows,
   sanitizeElevations,
   sanitizeKitchenBannerUrl,
-  type CatalogLayoutMode,
+  type CatalogLineItem,
   type CatalogPageVariant,
   type CatalogPicture,
   type CatalogRow,
   type CatalogTablePage,
   type KitchenCatalogDoc,
-  type SignatureSeriesBlock,
 } from "@/lib/kitchenCatalogDefaults";
 import { updateCatalogDataFromDoc } from "@/lib/catalogDataSync";
+import { designAssetUrl } from "@/lib/designAssets";
 import {
-  applyModularBrandingToDoc,
-  applyModularItemToDoc,
-  applyModularToSignatureDoc,
   applyQuotationCatalogToDoc,
-  applySignatureSeriesToDoc,
-  findSignatureSeries,
+  applyQuotationCatalogsToDoc,
   type QuotationCatalogLike,
 } from "@/lib/mapCatalogSourcesToKitchenDoc";
 import { toastError, toastSuccess, toastWarning } from "@/components/ui/toast/ToastHost";
-import SignatureSeriesLayout from "@/components/design/SignatureSeriesLayout";
-import {
-  modularCatalogsApi,
-  quotationCatalogsApi,
-  type ModularCatalog,
-  type ModularCatalogItem,
-  type ModularSeries,
-} from "@/services/crmApi";
+import { quotationCatalogsApi } from "@/services/crmApi";
 
 const field =
   "w-full border-0 bg-transparent px-0 py-0 outline-none placeholder:text-black/30";
@@ -47,11 +36,9 @@ const toolBtn =
 const toolBtnDark =
   "inline-flex h-9 items-center gap-1.5 rounded-lg bg-[#1f1710] px-3.5 text-[12px] font-semibold text-white transition hover:bg-[#2d2218] disabled:opacity-40";
 const toolBtnDanger =
-  "inline-flex h-9 items-center gap-1.5 rounded-lg border border-red-200 bg-red-50 px-3 text-[12px] font-medium text-red-700 transition hover:bg-red-100 disabled:opacity-40";
+  "inline-flex h-9 items-center gap-1.5 rounded-lg border border-[#d4cbc0] bg-[#f3ebe0] px-3 text-[12px] font-medium text-[#4a4036] transition hover:bg-[#ebe2d4] disabled:opacity-40";
 const toolSelect =
   "h-10 w-full rounded-xl border border-[#e7ddd0] bg-[#fcfaf7] px-3 text-[13px] font-medium text-[#1c1610] outline-none transition focus:border-[#b89a6a] focus:bg-white dark:border-[#3a342c] dark:bg-[#1c1914] dark:text-[#d9d0c4]";
-const sectionLabel =
-  "text-[11px] font-semibold uppercase tracking-[0.14em] text-[#9a8f80]";
 
 function newPic(file: File): CatalogPicture {
   return {
@@ -111,14 +98,18 @@ function normalizeDoc(doc: KitchenCatalogDoc): KitchenCatalogDoc {
 
   return {
     ...doc,
-    layoutMode: doc.layoutMode === "signature" ? "signature" : "material",
+    // Quotation catalog sheet only (no Material / Signature Series modes)
+    layoutMode: "material",
     dataSource: doc.dataSource || { kind: null },
     logoUrl,
     coverHeroUrl: doc.coverHeroUrl ?? "",
     showCover: doc.showCover !== false,
     showClosing: doc.showClosing !== false,
     pages: doc.pages ?? [],
-    rows: doc.rows ?? [],
+    rows: (doc.rows ?? []).map((row) => ({
+      ...row,
+      lineItems: Array.isArray(row.lineItems) ? row.lineItems : undefined,
+    })),
     signature: {
       ...defaults,
       ...prev,
@@ -151,6 +142,8 @@ function TablePage({
   doc,
   onDoc,
   onRow,
+  onLineItem,
+  onLineItemImage,
   onToggleSelect,
   onSelectAll,
   onAddPic,
@@ -173,6 +166,8 @@ function TablePage({
   doc: KitchenCatalogDoc;
   onDoc: (patch: Partial<KitchenCatalogDoc>) => void;
   onRow: (id: string, patch: Partial<CatalogRow>) => void;
+  onLineItem: (rowId: string, lineId: string, patch: Partial<CatalogLineItem>) => void;
+  onLineItemImage: (rowId: string, lineId: string, file: File | null) => void;
   onToggleSelect: (id: string) => void;
   onSelectAll: (ids: string[], checked: boolean) => void;
   onAddPic: (rowId: string, files: FileList | null) => void;
@@ -298,7 +293,7 @@ function TablePage({
             </th>
             <th className="col-sr">SR NO</th>
             <th>Description</th>
-            <th className="col-rate">PER SQ FT/QTY</th>
+            <th className="col-rate">PER SQ FT/QTY/Price.</th>
             <th className="col-model">MODEL</th>
             <th className="col-pics">Pictures</th>
             <th className="no-print w-[7.5rem]">Tools</th>
@@ -338,37 +333,128 @@ function TablePage({
                   className={`${field} text-center font-extrabold`}
                 />
               </td>
-              <td>
-                <textarea
-                  value={row.description}
-                  onChange={(e) => onRow(row.id, { description: e.target.value })}
-                  rows={4}
-                  className={area}
-                  placeholder="Item description…"
-                />
+              <td className="catalog-desc-cell align-top">
+                {row.lineItems?.length ? (
+                  <div className="catalog-desc-list">
+                    {row.lineItems.map((line) => {
+                      const descRows = Math.max(
+                        3,
+                        String(line.text || "").split("\n").length + 1
+                      );
+                      return (
+                        <div key={line.id} className="catalog-desc-item">
+                          <div className="catalog-desc-text">
+                            <textarea
+                              value={line.text}
+                              onChange={(e) =>
+                                onLineItem(row.id, line.id, { text: e.target.value })
+                              }
+                              rows={descRows}
+                              className={`${area} catalog-desc-textarea text-[10px] leading-snug text-[#1a1410]`}
+                              placeholder="Item description…"
+                            />
+                          </div>
+                          <input
+                            value={line.name || ""}
+                            onChange={(e) =>
+                              onLineItem(row.id, line.id, { name: e.target.value })
+                            }
+                            className={`${field} catalog-desc-name text-[11px] font-semibold text-[#1a1410]`}
+                            placeholder="Item name"
+                          />
+                          <div className="catalog-desc-media-row">
+                            <div className="catalog-desc-thumb-wrap">
+                              {line.imageUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={line.imageUrl}
+                                  alt={line.name || ""}
+                                  className="catalog-desc-thumb"
+                                />
+                              ) : (
+                                <div className="catalog-desc-thumb catalog-desc-thumb-empty" />
+                              )}
+                              <label className="catalog-desc-add-image no-print">
+                                {line.imageUrl ? "Change" : "+ Add image"}
+                                <input
+                                  type="file"
+                                  accept="image/*"
+                                  className="hidden"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0] || null;
+                                    onLineItemImage(row.id, line.id, file);
+                                    e.target.value = "";
+                                  }}
+                                />
+                              </label>
+                            </div>
+                            <label className="catalog-desc-warranty">
+                              <span>Warranty</span>
+                              <input
+                                value={line.warranty || ""}
+                                onChange={(e) =>
+                                  onLineItem(row.id, line.id, {
+                                    warranty: e.target.value,
+                                  })
+                                }
+                                className={`${field} text-[14px] font-bold text-[#1a1410]`}
+                                placeholder="—"
+                              />
+                            </label>
+                          </div>
+                          <label className="catalog-desc-price">
+                            <span>Price.</span>
+                            <input
+                              value={line.price || ""}
+                              onChange={(e) =>
+                                onLineItem(row.id, line.id, { price: e.target.value })
+                              }
+                              className={`${field} text-[11px] font-semibold text-[#1a1410]`}
+                              placeholder="0"
+                            />
+                          </label>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <textarea
+                    value={row.description}
+                    onChange={(e) => onRow(row.id, { description: e.target.value })}
+                    rows={4}
+                    className={area}
+                    placeholder="Catalog item descriptions…"
+                  />
+                )}
               </td>
-              <td className="col-rate text-center font-bold">
+              <td className="col-rate text-center font-bold align-middle">
                 <textarea
                   value={row.rate}
                   onChange={(e) => onRow(row.id, { rate: e.target.value })}
                   rows={2}
                   className={`${area} text-center font-bold`}
-                  placeholder="Rate / qty"
+                  placeholder="total"
                 />
               </td>
-              <td className="col-model text-center font-extrabold">
-                <input
+              <td className="col-model text-center font-extrabold align-middle">
+                <textarea
                   value={row.model}
                   onChange={(e) => onRow(row.id, { model: e.target.value })}
-                  className={`${field} text-center font-extrabold`}
-                  placeholder="Model"
+                  rows={2}
+                  className={`${area} text-center font-extrabold`}
+                  placeholder="Model / series"
                 />
               </td>
-              <td className="col-pics">
+              <td className="col-pics align-middle">
                 <div className="pic-grid flex flex-wrap gap-1.5">
                   {row.pictures.map((pic) => (
-                    <div key={pic.id} className="relative w-[96px]">
-                      <img src={pic.url} alt={pic.label || ""} />
+                    <div key={pic.id} className="relative w-full max-w-[180px]">
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={pic.url}
+                        alt={pic.label || ""}
+                        className="catalog-hero-pic h-auto w-full object-cover"
+                      />
                       <input
                         value={pic.label || ""}
                         onChange={(e) => onUpdatePicLabel(row.id, pic.id, e.target.value)}
@@ -377,7 +463,7 @@ function TablePage({
                       />
                       <button
                         type="button"
-                        className="no-print absolute -right-1 -top-1 rounded bg-white px-1 text-[10px] font-bold text-red-600 shadow"
+                        className="no-print absolute -right-1 -top-1 rounded bg-white px-1 text-[10px] font-bold text-[#4a4036] shadow"
                         onClick={() => onRemovePic(row.id, pic.id)}
                       >
                         ×
@@ -385,7 +471,7 @@ function TablePage({
                     </div>
                   ))}
                   <label className="no-print empty-slot flex h-14 min-w-[4.5rem] cursor-pointer items-center justify-center border border-dashed border-[#e2b84c] text-[10px] font-semibold text-[#8a7b68]">
-                    + Image
+                    + Hero
                     <input
                       type="file"
                       accept="image/*"
@@ -442,7 +528,7 @@ function TablePage({
                   </button>
                   <button
                     type="button"
-                    className="text-left text-[10px] font-semibold text-red-600"
+                    className="text-left text-[10px] font-semibold text-[#4a4036]"
                     onClick={() => onRemoveRow(row.id)}
                   >
                     Remove
@@ -467,40 +553,46 @@ export default function CatalogPdfEditor() {
 
   const [quotationCatalogs, setQuotationCatalogs] = useState<QuotationCatalogLike[]>([]);
   const [quotationId, setQuotationId] = useState("");
-  const [modularSeries, setModularSeries] = useState<ModularSeries[]>([]);
-  const [modularCatalogId, setModularCatalogId] = useState("");
-  const [modularItemId, setModularItemId] = useState("");
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [catalogError, setCatalogError] = useState("");
   const [catalogNote, setCatalogNote] = useState("");
   const [updateConfirmOpen, setUpdateConfirmOpen] = useState(false);
-  const [dataPanel, setDataPanel] = useState<"quotation" | "modular">("modular");
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       setCatalogBusy(true);
       setCatalogError("");
+      setCatalogNote("");
       try {
-        const [bundle, tree] = await Promise.all([
-          quotationCatalogsApi.getBundle().catch(() => null),
-          modularCatalogsApi.tree().catch(() => null),
-        ]);
+        const bundle = await quotationCatalogsApi.getBundle().catch(() => null);
         if (cancelled) return;
         const catalogs = (bundle?.catalogs || []) as QuotationCatalogLike[];
         setQuotationCatalogs(catalogs);
         if (catalogs[0]?.id) setQuotationId(String(catalogs[0].id));
-        const series = tree?.series || [];
-        setModularSeries(series);
-        const firstCatalog = series[0]?.catalogs?.[0];
-        if (firstCatalog?.id) {
-          setModularCatalogId(firstCatalog.id);
-          if (firstCatalog.items?.[0]?.id) setModularItemId(firstCatalog.items[0].id);
+
+        // Design editor: load every quotation catalog into the PDF by default
+        if (catalogs.length) {
+          setDoc((prev) =>
+            normalizeDoc(applyQuotationCatalogsToDoc(normalizeDoc(prev), catalogs))
+          );
+          setSelectedIds(new Set());
+          const itemTotal = catalogs.reduce((sum, catalog) => {
+            const items = Array.isArray(catalog.catalogItems)
+              ? catalog.catalogItems
+              : Array.isArray(catalog.items)
+                ? catalog.items
+                : [];
+            return sum + (Array.isArray(items) ? items.length : 0);
+          }, 0);
+          setCatalogNote(
+            `Loaded ${catalogs.length} catalog(s) · ${itemTotal} item(s) listed in descriptions`
+          );
         }
       } catch (err) {
         if (!cancelled) {
           setCatalogError(
-            err instanceof Error ? err.message : "Could not load modular / quotation catalogs"
+            err instanceof Error ? err.message : "Could not load quotation catalogs"
           );
         }
       } finally {
@@ -521,38 +613,20 @@ export default function CatalogPdfEditor() {
     return () => window.removeEventListener("keydown", onKey);
   }, [updateConfirmOpen, catalogBusy]);
 
-  const modularCatalogOptions = useMemo(() => {
-    const rows: Array<{ id: string; label: string; catalog: ModularCatalog; seriesName: string }> =
-      [];
-    modularSeries.forEach((series) => {
-      (series.catalogs || []).forEach((catalog) => {
-        rows.push({
-          id: catalog.id,
-          label: `${series.name} · ${catalog.name}`,
-          catalog,
-          seriesName: series.name,
-        });
+  const refreshQuotationCatalog = async (id: string) => {
+    let catalog = quotationCatalogs.find((c) => String(c.id) === id);
+    try {
+      const fresh = (await quotationCatalogsApi.get(id)) as QuotationCatalogLike;
+      catalog = fresh;
+      setQuotationCatalogs((prev) => {
+        const others = prev.filter((c) => String(c.id) !== id);
+        return [fresh, ...others];
       });
-    });
-    return rows;
-  }, [modularSeries]);
-
-  const selectedModular = useMemo(
-    () => modularCatalogOptions.find((row) => row.id === modularCatalogId) || null,
-    [modularCatalogOptions, modularCatalogId]
-  );
-
-  const modularItems: ModularCatalogItem[] = selectedModular?.catalog.items || [];
-
-  useEffect(() => {
-    if (!modularItems.length) {
-      setModularItemId("");
-      return;
+    } catch {
+      /* use bundle snapshot */
     }
-    if (!modularItems.some((item) => item.id === modularItemId)) {
-      setModularItemId(modularItems[0].id);
-    }
-  }, [modularItems, modularItemId]);
+    return catalog;
+  };
 
   const importQuotationCatalog = async (mode: "replace" | "merge-branding") => {
     if (!quotationId) {
@@ -563,18 +637,13 @@ export default function CatalogPdfEditor() {
       setCatalogBusy(true);
       setCatalogError("");
       setCatalogNote("");
-      let catalog = quotationCatalogs.find((c) => String(c.id) === quotationId);
-      try {
-        const fresh = (await quotationCatalogsApi.get(quotationId)) as QuotationCatalogLike;
-        catalog = fresh;
-        setQuotationCatalogs((prev) => {
-          const others = prev.filter((c) => String(c.id) !== quotationId);
-          return [fresh, ...others];
-        });
-      } catch {
-        /* use bundle snapshot */
-      }
+      const catalog = await refreshQuotationCatalog(quotationId);
       if (!catalog) throw new Error("Quotation catalog not found");
+      const itemCount = Array.isArray(catalog.catalogItems)
+        ? catalog.catalogItems.length
+        : Array.isArray(catalog.items)
+          ? catalog.items.length
+          : 0;
       commit((prev) => {
         if (mode === "merge-branding") {
           const name = String(catalog?.name || "").trim();
@@ -591,8 +660,8 @@ export default function CatalogPdfEditor() {
       setSelectedIds(new Set());
       setCatalogNote(
         mode === "replace"
-          ? `Loaded quotation catalog “${catalog.name || quotationId}” into PDF rows`
-          : `Applied quotation catalog branding from “${catalog.name || quotationId}”`
+          ? `Loaded “${catalog.name || quotationId}” · ${itemCount} item(s) in description`
+          : `Applied branding from “${catalog.name || quotationId}”`
       );
     } catch (err) {
       setCatalogError(err instanceof Error ? err.message : "Import failed");
@@ -601,49 +670,40 @@ export default function CatalogPdfEditor() {
     }
   };
 
-  const importModular = (mode: "replace" | "append" | "branding") => {
-    if (!selectedModular) {
-      setCatalogError("Select a modular catalog first");
+  const importAllQuotationCatalogs = async () => {
+    if (!quotationCatalogs.length) {
+      setCatalogError("No quotation catalogs found");
       return;
     }
     try {
+      setCatalogBusy(true);
       setCatalogError("");
       setCatalogNote("");
-      if (mode === "branding") {
-        commit((prev) =>
-          applyModularBrandingToDoc(prev, selectedModular.catalog, selectedModular.seriesName)
-        );
-        setCatalogNote(`Applied modular branding from “${selectedModular.label}”`);
-        return;
+      const loaded: QuotationCatalogLike[] = [];
+      for (const row of quotationCatalogs) {
+        const id = String(row.id || "");
+        if (!id) continue;
+        const catalog = await refreshQuotationCatalog(id);
+        if (catalog) loaded.push(catalog);
       }
-      const item = modularItems.find((row) => row.id === modularItemId);
-      if (!item) {
-        setCatalogError("Select a modular size / package to import");
-        return;
-      }
-      commit((prev) => {
-        if (prev.layoutMode === "signature") {
-          return applyModularToSignatureDoc(
-            prev,
-            selectedModular.catalog,
-            item,
-            selectedModular.seriesName
-          );
-        }
-        return applyModularItemToDoc(
-          prev,
-          selectedModular.catalog,
-          item,
-          mode,
-          selectedModular.seriesName
-        );
-      });
+      if (!loaded.length) throw new Error("Could not load quotation catalogs");
+      commit((prev) => applyQuotationCatalogsToDoc(prev, loaded));
       setSelectedIds(new Set());
+      const itemTotal = loaded.reduce((sum, catalog) => {
+        const items = Array.isArray(catalog.catalogItems)
+          ? catalog.catalogItems
+          : Array.isArray(catalog.items)
+            ? catalog.items
+            : [];
+        return sum + items.length;
+      }, 0);
       setCatalogNote(
-        `${mode === "append" && doc.layoutMode !== "signature" ? "Appended" : "Loaded"} modular package “${item.name}” (${item.code || item.id})`
+        `Loaded ${loaded.length} catalog(s) · ${itemTotal} item(s) listed in descriptions`
       );
     } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : "Modular import failed");
+      setCatalogError(err instanceof Error ? err.message : "Could not load catalogs");
+    } finally {
+      setCatalogBusy(false);
     }
   };
 
@@ -658,29 +718,6 @@ export default function CatalogPdfEditor() {
         setCatalogError(msg);
         toastError(msg, "Update failed");
         return;
-      }
-      // Swap blob preview URLs for persisted /uploads URLs after image save
-      if (result.kitchens?.length) {
-        commit((prev) => {
-          const first = result.kitchens![0];
-          return {
-            ...prev,
-            signature: {
-              ...(prev.signature || createSignatureSeriesDefaults()),
-              kitchens: result.kitchens!,
-              heroImageUrl: first?.imageUrl || prev.signature?.heroImageUrl || "",
-              elevations: first?.elevations || prev.signature?.elevations || [],
-              hardware: first?.hardware || prev.signature?.hardware || [],
-            },
-          };
-        });
-      }
-      // Refresh modular tree so dropdowns show new prices / saved banners
-      try {
-        const tree = await modularCatalogsApi.tree();
-        setModularSeries(tree?.series || []);
-      } catch {
-        /* ignore refresh errors */
       }
       try {
         const bundle = await quotationCatalogsApi.getBundle();
@@ -707,74 +744,6 @@ export default function CatalogPdfEditor() {
     } finally {
       setCatalogBusy(false);
     }
-  };
-
-  const loadSignatureSeriesData = async (seriesList?: ModularSeries[]) => {
-    try {
-      setCatalogBusy(true);
-      setCatalogError("");
-      setCatalogNote("");
-      let list = seriesList || modularSeries;
-      let series = findSignatureSeries(list);
-      if (!series || !(series.catalogs || []).length) {
-        const seeded = await modularCatalogsApi.seedSignature();
-        list = seeded?.series || [];
-        setModularSeries(list);
-        series = findSignatureSeries(list);
-      }
-      if (!series || !(series.catalogs || []).length) {
-        throw new Error("Signature Series catalogs not found. Seed modular catalog first.");
-      }
-      commit((prev) => applySignatureSeriesToDoc(prev, series!));
-      const preferred =
-        series.catalogs.find((catalog) => (catalog.items || []).length > 0) || series.catalogs[0];
-      if (preferred?.id) {
-        setModularCatalogId(preferred.id);
-        if (preferred.items?.[0]?.id) setModularItemId(preferred.items[0].id);
-        else setModularItemId("");
-      }
-      setSelectedIds(new Set());
-      const packageCount = series.catalogs.reduce(
-        (sum, catalog) => sum + (catalog.items?.length || 0),
-        0
-      );
-      setCatalogNote(
-        `Loaded Signature Series · ${series.catalogs.length} kitchens · ${packageCount} size package(s) from modular data`
-      );
-    } catch (err) {
-      setCatalogError(err instanceof Error ? err.message : "Could not load Signature Series data");
-    } finally {
-      setCatalogBusy(false);
-    }
-  };
-
-  const patchSignature = (updater: (prev: SignatureSeriesBlock) => SignatureSeriesBlock) => {
-    commit((prev) => ({
-      ...prev,
-      signature: updater(prev.signature || createSignatureSeriesDefaults()),
-    }));
-  };
-
-  const setLayoutMode = (mode: CatalogLayoutMode) => {
-    if (mode === "signature") {
-      commit((prev) => ({
-        ...prev,
-        layoutMode: "signature",
-        // Keep cover/closing unless the user explicitly removed them
-        showCover: prev.showCover !== false,
-        showClosing: prev.showClosing !== false,
-        signature: createSignatureSeriesDefaults(),
-      }));
-      void loadSignatureSeriesData();
-      return;
-    }
-    commit((prev) => ({
-      ...prev,
-      layoutMode: "material",
-      showCover: prev.showCover !== false,
-      showClosing: prev.showClosing !== false,
-      signature: prev.signature || createSignatureSeriesDefaults(),
-    }));
   };
 
   const pushHistory = (prev: KitchenCatalogDoc) => {
@@ -818,6 +787,78 @@ export default function CatalogPdfEditor() {
       ...prev,
       rows: prev.rows.map((row) => (row.id === id ? { ...row, ...patch } : row)),
     }));
+  };
+
+  const updateLineItem = (
+    rowId: string,
+    lineId: string,
+    patch: Partial<CatalogLineItem>
+  ) => {
+    commit((prev) => ({
+      ...prev,
+      rows: prev.rows.map((row) => {
+        if (row.id !== rowId || !row.lineItems?.length) return row;
+        const lineItems = row.lineItems.map((line) =>
+          line.id === lineId ? { ...line, ...patch } : line
+        );
+        return {
+          ...row,
+          lineItems,
+          description: lineItems
+            .map((line) => [line.text, line.name].filter(Boolean).join("\n"))
+            .join("\n\n"),
+        };
+      }),
+    }));
+  };
+
+  const setLineItemImage = async (
+    rowId: string,
+    lineId: string,
+    file: File | null
+  ) => {
+    if (!file) return;
+    const row = doc.rows.find((r) => r.id === rowId);
+    const line = row?.lineItems?.find((l) => l.id === lineId);
+    if (!row || !line) return;
+
+    const previousUrl = line.imageUrl;
+    const localUrl = URL.createObjectURL(file);
+    updateLineItem(rowId, lineId, { imageUrl: localUrl });
+
+    const catalogId = String(row.sourceCatalogId || "").trim();
+    if (!catalogId) {
+      if (previousUrl?.startsWith("blob:")) URL.revokeObjectURL(previousUrl);
+      return;
+    }
+
+    try {
+      setCatalogBusy(true);
+      setCatalogError("");
+      const uploaded = await quotationCatalogsApi.uploadItemImage(catalogId, file);
+      const rawUrl = String(uploaded?.url || "").trim();
+      if (!rawUrl) throw new Error("Image upload returned no URL");
+      const url = designAssetUrl(rawUrl) || rawUrl;
+      updateLineItem(rowId, lineId, { imageUrl: url });
+      if (previousUrl?.startsWith("blob:")) URL.revokeObjectURL(previousUrl);
+      URL.revokeObjectURL(localUrl);
+      if (line.sourceItemId) {
+        try {
+          await quotationCatalogsApi.updateItem(catalogId, line.sourceItemId, {
+            imageUrl: rawUrl,
+          });
+        } catch {
+          /* preview kept; Update data can retry */
+        }
+      }
+      setCatalogNote("Item image updated");
+    } catch (err) {
+      updateLineItem(rowId, lineId, { imageUrl: previousUrl });
+      URL.revokeObjectURL(localUrl);
+      setCatalogError(err instanceof Error ? err.message : "Could not upload image");
+    } finally {
+      setCatalogBusy(false);
+    }
   };
 
   const toggleSelect = (id: string) => {
@@ -940,6 +981,10 @@ export default function CatalogPdfEditor() {
         model: `${source.model}-COPY`,
         pictures: source.pictures.map((pic) => ({
           ...pic,
+          id: catalogId(),
+        })),
+        lineItems: source.lineItems?.map((line) => ({
+          ...line,
           id: catalogId(),
         })),
       };
@@ -1122,21 +1167,6 @@ export default function CatalogPdfEditor() {
     [doc.pages, doc.rows]
   );
 
-  useEffect(() => {
-    setDataPanel(doc.layoutMode === "signature" ? "modular" : "quotation");
-  }, [doc.layoutMode]);
-
-  const preferredModularCatalogId = useMemo(() => {
-    const withItems = modularCatalogOptions.find((row) => (row.catalog.items || []).length > 0);
-    return withItems?.id || modularCatalogOptions[0]?.id || "";
-  }, [modularCatalogOptions]);
-
-  useEffect(() => {
-    if (!modularCatalogId && preferredModularCatalogId) {
-      setModularCatalogId(preferredModularCatalogId);
-    }
-  }, [modularCatalogId, preferredModularCatalogId]);
-
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
       {/* Compact header */}
@@ -1162,11 +1192,7 @@ export default function CatalogPdfEditor() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <a
-            href={
-              doc.layoutMode === "signature"
-                ? "/templates/signature-series.pdf"
-                : "/templates/kitchen-collection-material-sheet.pdf"
-            }
+            href="/templates/kitchen-collection-material-sheet.pdf"
             target="_blank"
             rel="noreferrer"
             className={toolBtn}
@@ -1180,7 +1206,7 @@ export default function CatalogPdfEditor() {
             title={
               doc.dataSource?.kind
                 ? `Save edited prices/descriptions to ${doc.dataSource.label || "catalog"}`
-                : "Load a quotation or Signature Series catalog first"
+                : "Load a quotation catalog first"
             }
             onClick={() => setUpdateConfirmOpen(true)}
           >
@@ -1191,9 +1217,7 @@ export default function CatalogPdfEditor() {
             className={toolBtnDark}
             onClick={() =>
               void printCatalogPdf(
-                doc.layoutMode === "signature"
-                  ? doc.signature?.seriesTitle || "SIGNATURE SERIES"
-                  : `${doc.coverTitle || "CATALOG"} ${doc.coverSubtitle || "COLLECTION"}`.trim()
+                `${doc.coverTitle || "CATALOG"} ${doc.coverSubtitle || "COLLECTION"}`.trim()
               )
             }
           >
@@ -1204,32 +1228,14 @@ export default function CatalogPdfEditor() {
 
       {/* Sticky workspace controls */}
       <div className="no-print mb-4 sticky top-0 z-20 overflow-hidden rounded-2xl border border-[#e8dfd2] bg-white/95 shadow-[0_8px_28px_rgba(26,20,16,0.08)] backdrop-blur dark:border-[#3a342c] dark:bg-[#161411]/95">
-        {/* Layout + document pages */}
+        {/* Document pages + tools */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#efe8dc] px-4 py-2.5 dark:border-[#2e2820]">
           <div className="flex flex-wrap items-center gap-4">
-            <div className="flex items-center gap-1">
-              {(
-                [
-                  ["material", "Material sheet"],
-                  ["signature", "Signature Series"],
-                ] as const
-              ).map(([mode, label]) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setLayoutMode(mode)}
-                  className={`relative h-9 px-3 text-[13px] font-semibold transition ${
-                    doc.layoutMode === mode
-                      ? "text-[#1a1410] dark:text-[#f4ebe0]"
-                      : "text-[#9a8f80] hover:text-[#5c5348]"
-                  }`}
-                >
-                  {label}
-                  {doc.layoutMode === mode ? (
-                    <span className="absolute inset-x-2 -bottom-[11px] h-0.5 rounded-full bg-[#c4a574]" />
-                  ) : null}
-                </button>
-              ))}
+            <div className="relative h-9 px-1">
+              <span className="text-[13px] font-semibold text-[#1a1410] dark:text-[#f4ebe0]">
+                Quotation Catalog
+              </span>
+              <span className="absolute inset-x-1 -bottom-[11px] h-0.5 rounded-full bg-[#171717]" />
             </div>
             <div className="hidden h-5 w-px bg-[#eadfcf] sm:block dark:bg-[#3a342c]" />
             <div className="flex items-center gap-2">
@@ -1296,45 +1302,15 @@ export default function CatalogPdfEditor() {
           </div>
         </div>
 
-        {/* Data source panel — matches active layout */}
+        {/* Quotation catalog source */}
         <div className="px-4 py-3">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <p className="text-[13px] font-semibold text-[#1a1410] dark:text-[#f4ebe0]">
-                {doc.layoutMode === "signature" ? "Modular catalog" : "Catalog data"}
-              </p>
-              <p className="text-[12px] text-[#8a7b68]">
-                {doc.layoutMode === "signature"
-                  ? "Load kitchens and E1–E5 packages into the Signature layout"
-                  : "Pull quotation items or modular packages into the material sheet"}
-              </p>
-            </div>
-            {doc.layoutMode === "material" ? (
-              <div className="inline-flex rounded-lg bg-[#f3ebe0] p-0.5 dark:bg-[#221c17]">
-                <button
-                  type="button"
-                  className={`h-8 rounded-md px-3 text-[12px] font-semibold ${
-                    dataPanel === "quotation"
-                      ? "bg-white text-[#1a1410] shadow-sm dark:bg-[#2c241c] dark:text-white"
-                      : "text-[#8a7b68]"
-                  }`}
-                  onClick={() => setDataPanel("quotation")}
-                >
-                  Quotation
-                </button>
-                <button
-                  type="button"
-                  className={`h-8 rounded-md px-3 text-[12px] font-semibold ${
-                    dataPanel === "modular"
-                      ? "bg-white text-[#1a1410] shadow-sm dark:bg-[#2c241c] dark:text-white"
-                      : "text-[#8a7b68]"
-                  }`}
-                  onClick={() => setDataPanel("modular")}
-                >
-                  Modular
-                </button>
-              </div>
-            ) : null}
+          <div className="mb-3">
+            <p className="text-[13px] font-semibold text-[#1a1410] dark:text-[#f4ebe0]">
+              Quotation catalogs
+            </p>
+            <p className="text-[12px] text-[#8a7b68]">
+              Each catalog is one row · Description lists its items · Model & total from the catalog
+            </p>
           </div>
 
           {(catalogBusy || catalogNote || catalogError) && (
@@ -1343,7 +1319,7 @@ export default function CatalogPdfEditor() {
                 <span className="rounded-md bg-[#f3ebe0] px-2.5 py-1 text-[#7a6d5d]">Loading…</span>
               ) : null}
               {catalogError ? (
-                <span className="rounded-md bg-red-50 px-2.5 py-1 font-medium text-red-700">
+                <span className="rounded-md bg-[#f3ebe0] px-2.5 py-1 font-medium text-[#4a4036]">
                   {catalogError}
                 </span>
               ) : null}
@@ -1355,142 +1331,61 @@ export default function CatalogPdfEditor() {
             </div>
           )}
 
-          {doc.layoutMode === "material" && dataPanel === "quotation" ? (
-            <div className="grid gap-3 lg:grid-cols-[1fr_auto]">
-              <select
-                value={quotationId}
-                onChange={(e) => setQuotationId(e.target.value)}
-                className={toolSelect}
-                disabled={catalogBusy || !quotationCatalogs.length}
+          <div className="grid gap-3 lg:grid-cols-[1fr_auto]">
+            <select
+              value={quotationId}
+              onChange={(e) => setQuotationId(e.target.value)}
+              className={toolSelect}
+              disabled={catalogBusy || !quotationCatalogs.length}
+            >
+              {!quotationCatalogs.length ? (
+                <option value="">No quotation catalogs</option>
+              ) : (
+                quotationCatalogs.map((catalog) => (
+                  <option key={String(catalog.id)} value={String(catalog.id)}>
+                    {String(catalog.name || catalog.id)}
+                    {catalog.model ? ` · ${catalog.model}` : ""}
+                  </option>
+                ))
+              )}
+            </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                className={toolBtnDark}
+                disabled={catalogBusy || !quotationId}
+                onClick={() => void importQuotationCatalog("replace")}
               >
-                {!quotationCatalogs.length ? (
-                  <option value="">No quotation catalogs</option>
-                ) : (
-                  quotationCatalogs.map((catalog) => (
-                    <option key={String(catalog.id)} value={String(catalog.id)}>
-                      {String(catalog.name || catalog.id)}
-                    </option>
-                  ))
-                )}
-              </select>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  className={toolBtnDark}
-                  disabled={catalogBusy || !quotationId}
-                  onClick={() => void importQuotationCatalog("replace")}
-                >
-                  Load items
-                </button>
-                <button
-                  type="button"
-                  className={toolBtn}
-                  disabled={catalogBusy || !quotationId}
-                  onClick={() => void importQuotationCatalog("merge-branding")}
-                >
-                  Branding only
-                </button>
-                <a href="/settings/quotations/catalogs" className={toolBtn}>
-                  Manage
-                </a>
-              </div>
+                Load catalog
+              </button>
+              <button
+                type="button"
+                className={toolBtnDark}
+                disabled={catalogBusy || !quotationCatalogs.length}
+                onClick={() => void importAllQuotationCatalogs()}
+              >
+                Load all
+              </button>
+              <button
+                type="button"
+                className={toolBtn}
+                disabled={catalogBusy || !quotationId}
+                onClick={() => void importQuotationCatalog("merge-branding")}
+              >
+                Branding only
+              </button>
+              <a href="/settings/quotations/catalogs" className={toolBtn}>
+                Manage
+              </a>
             </div>
-          ) : (
-            <div className="space-y-3">
-              <div className="grid gap-3 md:grid-cols-2">
-                <label className="block space-y-1.5">
-                  <span className={sectionLabel}>Kitchen catalog</span>
-                  <select
-                    value={modularCatalogId}
-                    onChange={(e) => setModularCatalogId(e.target.value)}
-                    className={toolSelect}
-                    disabled={catalogBusy || !modularCatalogOptions.length}
-                  >
-                    {!modularCatalogOptions.length ? (
-                      <option value="">No modular catalogs</option>
-                    ) : (
-                      modularCatalogOptions.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.label}
-                          {(row.catalog.items || []).length
-                            ? ` · ${row.catalog.items.length} packages`
-                            : " · no packages"}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </label>
-                <label className="block space-y-1.5">
-                  <span className={sectionLabel}>Size package (E1–E5)</span>
-                  <select
-                    value={modularItemId}
-                    onChange={(e) => setModularItemId(e.target.value)}
-                    className={toolSelect}
-                    disabled={catalogBusy || !modularItems.length}
-                  >
-                    {!modularItems.length ? (
-                      <option value="">No packages in this catalog</option>
-                    ) : (
-                      modularItems.map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.code ? `${item.code} · ` : ""}
-                          {item.name}
-                          {item.areaSqFt ? ` (${item.areaSqFt} sq.ft)` : ""}
-                        </option>
-                      ))
-                    )}
-                  </select>
-                </label>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  className={toolBtnDark}
-                  disabled={catalogBusy}
-                  onClick={() => void loadSignatureSeriesData()}
-                >
-                  Load Signature Series
-                </button>
-                <button
-                  type="button"
-                  className={toolBtn}
-                  disabled={catalogBusy || !modularItemId}
-                  onClick={() => importModular("replace")}
-                >
-                  {doc.layoutMode === "signature" ? "Update this kitchen" : "Load package"}
-                </button>
-                {doc.layoutMode === "material" ? (
-                  <button
-                    type="button"
-                    className={toolBtn}
-                    disabled={catalogBusy || !modularItemId}
-                    onClick={() => importModular("append")}
-                  >
-                    Append package
-                  </button>
-                ) : null}
-                <button
-                  type="button"
-                  className={toolBtn}
-                  disabled={catalogBusy || !modularCatalogId}
-                  onClick={() => importModular("branding")}
-                >
-                  Branding
-                </button>
-                <a href="/settings/modular-catalog" className={toolBtn}>
-                  Manage modular
-                </a>
-              </div>
-            </div>
-          )}
+          </div>
         </div>
 
-        {/* Material-only page tools */}
-        {doc.layoutMode === "material" ? (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#efe8dc] bg-[#faf7f2]/80 px-4 py-2.5 dark:border-[#2e2820] dark:bg-[#12100e]/50">
+        {/* Page tools */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#efe8dc] bg-[#faf7f2]/80 px-4 py-2.5 dark:border-[#2e2820] dark:bg-[#12100e]/50">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[12px] text-[#8a7b68]">
-                {selectedIds.size} selected · {doc.rows.length} rows · {doc.pages.length} pages
+                {selectedIds.size} selected · {doc.rows.length} catalog(s) · {doc.pages.length} pages
               </span>
               <button type="button" className={toolBtn} onClick={() => addPage("yellow")}>
                 + Table page
@@ -1504,7 +1399,7 @@ export default function CatalogPdfEditor() {
                   else addPage("yellow");
                 }}
               >
-                + Item
+                + Catalog row
               </button>
               <button type="button" className={toolBtn} onClick={renumberAll}>
                 Renumber
@@ -1543,17 +1438,6 @@ export default function CatalogPdfEditor() {
               </button>
             </div>
           </div>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#efe8dc] bg-[#faf7f2]/80 px-4 py-2.5 dark:border-[#2e2820] dark:bg-[#12100e]/50">
-            <span className="text-[12px] text-[#8a7b68]">
-              {(doc.signature?.kitchens || []).length} kitchen sections · cover & closing stay on
-              until you remove them
-            </span>
-            <button type="button" className={toolBtn} onClick={resetTemplate}>
-              Reset template
-            </button>
-          </div>
-        )}
       </div>
 
       <style>{`
@@ -1617,15 +1501,137 @@ export default function CatalogPdfEditor() {
         .variant-blue .catalog-table td { background: #fff; }
         .col-sr { width: 48px; }
         .col-rate { width: 100px; }
-        .col-model { width: 72px; }
-        .col-pics { width: 38%; }
-        .pic-grid img {
-          height: 56px;
-          width: auto;
-          max-width: 96px;
+        .col-model { width: 88px; }
+        .col-pics { width: 30%; }
+        .pic-grid img,
+        .catalog-hero-pic {
+          height: auto;
+          width: 100%;
+          max-width: 180px;
+          max-height: 140px;
           object-fit: cover;
           border: 1px solid #e2b84c;
           display: block;
+        }
+        .catalog-desc-cell {
+          padding: 4px !important;
+          vertical-align: top;
+          overflow: visible !important;
+        }
+        .catalog-desc-list {
+          display: flex;
+          flex-direction: column;
+          gap: 14px;
+          background: #f7f3ec;
+          color: #1a1410;
+          border: 1px solid #eadfcf;
+          padding: 10px;
+          border-radius: 8px;
+          overflow: visible;
+          max-height: none;
+        }
+        .catalog-desc-item {
+          display: flex;
+          flex-direction: column;
+          gap: 6px;
+          overflow: visible;
+          padding-bottom: 10px;
+          border-bottom: 1px solid #eadfcf;
+        }
+        .catalog-desc-item:last-child {
+          border-bottom: 0;
+          padding-bottom: 0;
+        }
+        .catalog-desc-textarea {
+          color: #1a1410;
+          overflow: hidden;
+          resize: none;
+          min-height: 3.2em;
+          height: auto;
+          field-sizing: content;
+        }
+        .catalog-desc-name {
+          color: #1a1410;
+          font-weight: 600;
+        }
+        .catalog-desc-media-row {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+        }
+        .catalog-desc-thumb-wrap {
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          gap: 4px;
+          flex-shrink: 0;
+        }
+        .catalog-desc-thumb {
+          width: 64px;
+          height: 64px;
+          object-fit: cover;
+          border: 1px solid #d9c7a8;
+          background: #fff;
+          flex-shrink: 0;
+          border-radius: 6px;
+        }
+        .catalog-desc-thumb-empty {
+          border-style: dashed;
+          border-color: #c9b79a;
+          background: #fcfaf7;
+        }
+        .catalog-desc-add-image {
+          cursor: pointer;
+          font-size: 10px;
+          font-weight: 700;
+          color: #171717;
+          text-decoration: underline;
+          text-underline-offset: 2px;
+        }
+        .catalog-desc-add-image:hover {
+          color: #4a4036;
+        }
+        .catalog-desc-warranty {
+          display: flex;
+          align-items: baseline;
+          gap: 6px;
+          color: #1a1410;
+          font-size: 15px;
+          font-weight: 700;
+          line-height: 1.2;
+        }
+        .catalog-desc-warranty span {
+          white-space: nowrap;
+        }
+        .catalog-desc-warranty input {
+          color: #1a1410;
+          font-size: 15px;
+          font-weight: 700;
+          min-width: 4rem;
+        }
+        .catalog-desc-price {
+          display: flex;
+          align-items: baseline;
+          gap: 4px;
+          color: #1a1410;
+          font-size: 11px;
+          font-weight: 600;
+          margin-left: 0;
+        }
+        .catalog-desc-price input {
+          color: #1a1410;
+          min-width: 4rem;
+        }
+        .catalog-page.catalog-table-page {
+          min-height: auto;
+          height: auto;
+          overflow: visible;
+        }
+        .catalog-table {
+          height: auto;
+        }
+        .catalog-table tr {
+          height: auto;
         }
         .catalog-closing {
           background: #f0f2f5;
@@ -2107,11 +2113,7 @@ export default function CatalogPdfEditor() {
         }
       `}</style>
 
-      <div
-        className={`catalog-print-sheet min-h-0 flex-1 overflow-y-auto pb-8 ${
-          doc.layoutMode === "signature" ? "is-signature" : "space-y-4"
-        }`}
-      >
+      <div className="catalog-print-sheet min-h-0 flex-1 space-y-4 overflow-y-auto pb-8">
         {doc.showCover ? (
           <section className="catalog-page catalog-cover relative">
             <div className="no-print absolute left-2 top-2 z-10 flex flex-wrap gap-1">
@@ -2207,40 +2209,36 @@ export default function CatalogPdfEditor() {
           </div>
         )}
 
-        {doc.layoutMode === "signature" ? (
-          <SignatureSeriesLayout
+        {pagesWithRows.map(({ page, rows }, index) => (
+          <TablePage
+            key={page.id}
+            page={page}
+            pageIndex={index}
+            pageCount={doc.pages.length}
+            rows={rows}
+            selectedIds={selectedIds}
             doc={doc}
             onDoc={patchDoc}
-            onSignature={patchSignature}
+            onRow={updateRow}
+            onLineItem={updateLineItem}
+            onLineItemImage={(rowId, lineId, file) => {
+              void setLineItemImage(rowId, lineId, file);
+            }}
+            onToggleSelect={toggleSelect}
+            onSelectAll={selectAll}
+            onAddPic={addPic}
+            onRemovePic={removePic}
+            onUpdatePicLabel={updatePicLabel}
+            onClearPics={clearPics}
+            onInsertRow={insertRow}
+            onDuplicateRow={duplicateRow}
+            onRemoveRow={removeRow}
+            onMoveRow={moveRow}
+            onPatchPage={patchPage}
+            onRemovePage={removePage}
+            onMovePage={movePage}
           />
-        ) : (
-          pagesWithRows.map(({ page, rows }, index) => (
-            <TablePage
-              key={page.id}
-              page={page}
-              pageIndex={index}
-              pageCount={doc.pages.length}
-              rows={rows}
-              selectedIds={selectedIds}
-              doc={doc}
-              onDoc={patchDoc}
-              onRow={updateRow}
-              onToggleSelect={toggleSelect}
-              onSelectAll={selectAll}
-              onAddPic={addPic}
-              onRemovePic={removePic}
-              onUpdatePicLabel={updatePicLabel}
-              onClearPics={clearPics}
-              onInsertRow={insertRow}
-              onDuplicateRow={duplicateRow}
-              onRemoveRow={removeRow}
-              onMoveRow={moveRow}
-              onPatchPage={patchPage}
-              onRemovePage={removePage}
-              onMovePage={movePage}
-            />
-          ))
-        )}
+        ))}
 
         <div className="no-print mx-auto flex max-w-[297mm] flex-wrap gap-2">
           <button type="button" className={toolBtn} onClick={() => addPage("green")}>
@@ -2394,10 +2392,7 @@ export default function CatalogPdfEditor() {
                   </p>
                   {doc.dataSource?.kind ? (
                     <p className="mt-3 inline-flex items-center rounded-full border border-[#eadfcf] bg-white/70 px-2.5 py-1 text-[11px] font-medium uppercase tracking-[0.12em] text-[#8a7b68] dark:border-[#3a342c] dark:bg-[#161411] dark:text-[#b0a89d]">
-                      {doc.dataSource.kind === "modular-series" ||
-                      doc.dataSource.kind === "modular-package"
-                        ? "Modular catalog"
-                        : "Quotation catalog"}
+                      Quotation catalog
                     </p>
                   ) : null}
                 </div>

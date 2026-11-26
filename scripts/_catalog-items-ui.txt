@@ -1,0 +1,321 @@
+      {!formPage ? (
+        <div className="space-y-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div>
+              <p className="text-xs text-gray-500">
+                <Link
+                  href="/settings/quotations/catalogs"
+                  className="hover:text-gray-800"
+                >
+                  Catalog Management
+                </Link>{" "}
+                <span className="text-gray-400">›</span> Catalog
+              </p>
+              <h1 className="mt-1 text-2xl font-semibold text-gray-900 dark:text-white/90 sm:text-3xl">
+                Catalog Items
+              </h1>
+              <p className="mt-1 text-sm text-gray-500">
+                Manage your catalog items and product details
+                {catalog.name ? ` · ${catalog.name}` : ""}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openCreate}
+              className={`inline-flex h-11 items-center gap-2 rounded-xl ${accent.bg} px-4 text-sm font-semibold text-white shadow-sm ${accent.bgHover}`}
+            >
+              <span className="text-lg leading-none">+</span> Add Item
+            </button>
+          </div>
+
+          <div className="relative overflow-hidden rounded-2xl">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src={
+                catalog.coverImage
+                  ? designAssetUrl(catalog.coverImage)
+                  : "/images/catalogue/placeholder.jpg"
+              }
+              alt=""
+              className="h-44 w-full object-cover sm:h-52"
+            />
+            <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/25 to-transparent" />
+          </div>
+
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+            <div className="relative min-w-0 flex-1">
+              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.3-4.3"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  />
+                </svg>
+              </span>
+              <input
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search items..."
+                className={`h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-3 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-hidden focus:ring-3 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 ${accent.ring}`}
+              />
+            </div>
+            <select
+              value={itemStatusFilter}
+              onChange={(e) =>
+                setItemStatusFilter(
+                  e.target.value as "ALL" | "ACTIVE" | "DRAFT"
+                )
+              }
+              className="h-11 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+            >
+              <option value="ALL">All Status</option>
+              <option value="ACTIVE">Active</option>
+              <option value="DRAFT">Draft</option>
+            </select>
+            <button
+              type="button"
+              onClick={openCreate}
+              className={`inline-flex h-11 items-center gap-2 rounded-xl ${accent.bg} px-4 text-sm font-semibold text-white ${accent.bgHover}`}
+            >
+              <span className="text-lg leading-none">+</span> Add Item
+            </button>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800">
+            <div className="max-w-full overflow-x-auto">
+              <table className="min-w-[1200px] w-full border-collapse">
+                <thead>
+                  <tr className="border-b border-gray-100 bg-[#fafafa] dark:bg-white/[0.03]">
+                    {[
+                      "#",
+                      "Information",
+                      "Image",
+                      "Item Name",
+                      "Model",
+                      "Description",
+                      "Warranty",
+                      "Price",
+                      "Price Type",
+                      "Status",
+                      "Actions",
+                    ].map((label) => (
+                      <th
+                        key={label}
+                        className="px-3 py-3 text-left text-xs font-semibold text-gray-500"
+                      >
+                        {label}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {pagedItems.map((item, index) => {
+                    const extra = parseSpecExtra(item.specification);
+                    const img =
+                      item.imageUrl ||
+                      item.images?.[0]?.imageUrl ||
+                      "";
+                    const typeMeta = priceTypeMeta(item.priceType);
+                    const infoCode =
+                      item.sku || item.code || `INF-${String(index + 1).padStart(3, "0")}`;
+                    const active = extra.status === "ACTIVE";
+                    return (
+                      <tr
+                        key={item.id}
+                        className={`border-b border-gray-100 align-middle dark:border-white/[0.05] ${
+                          index % 2 === 1 ? "bg-gray-50/70 dark:bg-white/[0.02]" : ""
+                        }`}
+                      >
+                        <td className="px-3 py-3 text-sm text-gray-500">
+                          {(itemPage - 1) * itemPageSize + index + 1}
+                        </td>
+                        <td className="px-3 py-3 text-sm font-medium text-gray-800 dark:text-gray-200">
+                          {infoCode}
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="h-12 w-16 overflow-hidden rounded-lg border border-gray-200 bg-gray-50">
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={
+                                img
+                                  ? designAssetUrl(img)
+                                  : "/images/catalogue/placeholder.jpg"
+                              }
+                              alt=""
+                              className={`h-full w-full object-cover ${
+                                img ? "" : "opacity-60"
+                              }`}
+                            />
+                          </div>
+                        </td>
+                        <td className="px-3 py-3 text-sm font-semibold text-gray-900 dark:text-white/90">
+                          {item.name}
+                        </td>
+                        <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
+                          {item.model || "—"}
+                        </td>
+                        <td className="px-3 py-3">
+                          <p className="line-clamp-2 max-w-[220px] text-sm text-gray-600 dark:text-gray-300">
+                            {item.description || "—"}
+                          </p>
+                        </td>
+                        <td className="px-3 py-3 text-sm text-gray-700 dark:text-gray-300">
+                          {item.warranty || "—"}
+                        </td>
+                        <td className="px-3 py-3 text-sm font-semibold text-gray-900 dark:text-white/90">
+                          ₹ {(Number(item.price) || 0).toLocaleString("en-IN")}
+                        </td>
+                        <td className="px-3 py-3">
+                          <span
+                            className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-semibold ${typeMeta.className}`}
+                          >
+                            {typeMeta.label}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3">
+                          <span
+                            className={`inline-flex items-center gap-1.5 text-sm font-medium ${
+                              active ? "text-emerald-700" : "text-amber-700"
+                            }`}
+                          >
+                            <span
+                              className={`h-2 w-2 rounded-full ${
+                                active ? "bg-emerald-500" : "bg-amber-500"
+                              }`}
+                            />
+                            {active ? "Active" : "Draft"}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEdit(item)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 px-2 text-xs font-medium text-gray-600 hover:bg-gray-50"
+                            >
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
+                                <path
+                                  d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"
+                                  stroke="currentColor"
+                                  strokeWidth="1.8"
+                                />
+                                <circle cx="12" cy="12" r="3" stroke="currentColor" strokeWidth="1.8" />
+                              </svg>
+                              View
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => openEdit(item)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 px-2 text-xs font-medium text-gray-600 hover:bg-gray-50"
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                                <path
+                                  d="M4 20h4l10.5-10.5a2.1 2.1 0 00-3-3L5 17v3z"
+                                  stroke="currentColor"
+                                  strokeWidth="1.8"
+                                  strokeLinejoin="round"
+                                />
+                              </svg>
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(item.id)}
+                              className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-100 bg-red-50 px-2 text-xs font-medium text-red-500 hover:bg-red-100"
+                            >
+                              <svg width="13" height="13" viewBox="0 0 24 24" fill="none">
+                                <path
+                                  d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2"
+                                  stroke="currentColor"
+                                  strokeWidth="1.8"
+                                  strokeLinecap="round"
+                                />
+                              </svg>
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {pagedItems.length === 0 && (
+                    <tr>
+                      <td
+                        colSpan={11}
+                        className="px-4 py-14 text-center text-sm text-gray-500"
+                      >
+                        <p className="font-medium text-gray-700">No items yet</p>
+                        <p className="mt-1">
+                          {search.trim()
+                            ? "Try a different search."
+                            : "Create your first catalog item to get started."}
+                        </p>
+                        {!search.trim() ? (
+                          <button
+                            type="button"
+                            onClick={openCreate}
+                            className={`mt-4 inline-flex h-10 items-center rounded-lg ${accent.bg} px-4 text-sm font-medium text-white ${accent.bgHover}`}
+                          >
+                            Add Item
+                          </button>
+                        ) : null}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="flex flex-col gap-3 border-t border-gray-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.06]">
+              <p className="text-sm text-gray-500">
+                Showing{" "}
+                {filteredItems.length === 0
+                  ? "0"
+                  : `${(itemPage - 1) * itemPageSize + 1}–${Math.min(
+                      itemPage * itemPageSize,
+                      filteredItems.length
+                    )}`}{" "}
+                of {filteredItems.length} items
+              </p>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={itemPage <= 1}
+                  onClick={() => setItemPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 disabled:opacity-40"
+                >
+                  ‹
+                </button>
+                {Array.from({ length: itemTotalPages }, (_, i) => i + 1)
+                  .slice(0, 5)
+                  .map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setItemPage(n)}
+                      className={`inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm font-medium ${
+                        itemPage === n
+                          ? `${accent.bg} text-white`
+                          : "border border-gray-200 text-gray-600 hover:bg-gray-50"
+                      }`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                <button
+                  type="button"
+                  disabled={itemPage >= itemTotalPages}
+                  onClick={() =>
+                    setItemPage((p) => Math.min(itemTotalPages, p + 1))
+                  }
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 disabled:opacity-40"
+                >
+                  ›
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}

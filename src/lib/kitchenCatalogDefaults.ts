@@ -12,6 +12,20 @@ export type CatalogTablePage = {
   showIntro: boolean;
 };
 
+/** One line inside a catalog row’s Description column (quotation catalog item). */
+export type CatalogLineItem = {
+  id: string;
+  /** Quotation catalog item id — used by Update data */
+  sourceItemId?: string;
+  /** BOQ / item description body */
+  text: string;
+  /** Item display name */
+  name?: string;
+  warranty?: string;
+  price?: string;
+  imageUrl?: string;
+};
+
 export type CatalogRow = {
   id: string;
   pageId: string;
@@ -20,6 +34,8 @@ export type CatalogRow = {
   rate: string;
   model: string;
   pictures: CatalogPicture[];
+  /** Nested items shown in the Description column (one catalog → many items). */
+  lineItems?: CatalogLineItem[];
   /** Quotation / modular catalog item id — used by Update data */
   sourceItemId?: string;
   sourceCatalogId?: string;

@@ -16,10 +16,11 @@ import { quotationCatalogsApi } from "@/services/crmApi";
 import { designAssetUrl } from "@/lib/designAssets";
 import {
   normalizeCatalogSettings,
+  type CatalogStatus,
   type QuotationCatalogSettings,
 } from "@/lib/quotationCatalogDefaults";
 
-type TabId = "catalogs" | "categories" | "uoms" | "pending";
+type TabId = "catalogs" | "uoms" | "pending";
 
 type Catalog = QuotationCatalogSettings["catalogs"][number];
 type Category = QuotationCatalogSettings["categories"][number];
@@ -27,12 +28,12 @@ type Uom = QuotationCatalogSettings["uoms"][number];
 type CatalogSettings = QuotationCatalogSettings;
 
 const accent = {
-  text: "text-[#E85D75]",
-  border: "border-[#E85D75]",
-  bg: "bg-[#E85D75]",
-  bgHover: "hover:bg-[#d94c65]",
-  underline: "bg-[#E85D75]",
-  ring: "focus:border-[#E85D75] focus:ring-[#E85D75]/15",
+  text: "text-[#171717]",
+  border: "border-[#171717]",
+  bg: "bg-[#171717]",
+  bgHover: "hover:bg-[#0a0a0a]",
+  underline: "bg-[#171717]",
+  ring: "focus:border-[#171717] focus:ring-[#171717]/15",
 };
 
 const TAX_OPTIONS = [
@@ -50,7 +51,6 @@ const unitSelectClass =
 
 const tabs: Array<{ id: TabId; label: string }> = [
   { id: "catalogs", label: "Catalogs" },
-  { id: "categories", label: "Categories" },
   { id: "uoms", label: "UOMs" },
   { id: "pending", label: "Pending Approvals" },
 ];
@@ -94,7 +94,7 @@ function ConfirmDialog({
             type="button"
             disabled={busy}
             onClick={() => void state.onConfirm()}
-            className="inline-flex h-10 items-center rounded-lg bg-[#E85D75] px-4 text-sm font-medium text-white hover:bg-[#d94c65] disabled:opacity-50"
+            className="inline-flex h-10 items-center rounded-lg bg-[#171717] px-4 text-sm font-medium text-white hover:bg-[#0a0a0a] disabled:opacity-50"
           >
             {busy ? "Deleting…" : state.confirmLabel || "Delete"}
           </button>
@@ -136,7 +136,7 @@ function ImageActions({
         type="button"
         disabled={busy}
         onClick={onReplace}
-        className="text-xs font-medium text-[#E85D75] hover:underline disabled:opacity-50"
+        className="text-xs font-medium text-[#171717] hover:underline disabled:opacity-50"
       >
         {url ? "Replace" : "Add"}
       </button>
@@ -156,11 +156,13 @@ function ImageActions({
 
 function MoreMenu({
   onEdit,
+  onEditInfo,
   onDelete,
   onSetDefault,
   showDefault,
 }: {
   onEdit: () => void;
+  onEditInfo?: () => void;
   onDelete: () => void;
   onSetDefault?: () => void;
   showDefault?: boolean;
@@ -200,8 +202,20 @@ function MoreMenu({
               onEdit();
             }}
           >
-            Edit
+            Open items
           </button>
+          {onEditInfo ? (
+            <button
+              type="button"
+              className="block w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.04]"
+              onClick={() => {
+                setOpen(false);
+                onEditInfo();
+              }}
+            >
+              Edit catalog
+            </button>
+          ) : null}
           {showDefault && onSetDefault && (
             <button
               type="button"
@@ -243,11 +257,21 @@ export default function QuotationCatalogs() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"ALL" | CatalogStatus>("ALL");
+  const [sortBy, setSortBy] = useState<"newest" | "oldest" | "name">("newest");
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formName, setFormName] = useState("");
   const [formDescription, setFormDescription] = useState("");
+  const [formCode, setFormCode] = useState("");
+  const [formCategory, setFormCategory] = useState("");
+  const [formCoverImage, setFormCoverImage] = useState("");
+  const [formStatus, setFormStatus] = useState<CatalogStatus>("ACTIVE");
+  const [coverUploading, setCoverUploading] = useState(false);
+  const [pendingCoverFile, setPendingCoverFile] = useState<File | null>(null);
   const [formAbbr, setFormAbbr] = useState("");
   const [formMargin, setFormMargin] = useState("0");
   const [formMarginUnit, setFormMarginUnit] = useState<"%" | "INR">("%");
@@ -387,23 +411,61 @@ export default function QuotationCatalogs() {
 
   const filteredCatalogs = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return data.catalogs;
-    return data.catalogs.filter(
-      (c) =>
+    let rows = data.catalogs.filter((c) => {
+      if (statusFilter === "ACTIVE" && (c.status || "ACTIVE") !== "ACTIVE") {
+        return false;
+      }
+      if (statusFilter === "DRAFT" && c.status !== "DRAFT") return false;
+      if (statusFilter === "ARCHIVED" && c.status !== "ARCHIVED") return false;
+      if (!q) return true;
+      return (
         c.name.toLowerCase().includes(q) ||
-        (c.description || "").toLowerCase().includes(q)
-    );
-  }, [data.catalogs, search]);
+        (c.description || "").toLowerCase().includes(q) ||
+        (c.code || "").toLowerCase().includes(q) ||
+        (c.status || "").toLowerCase().includes(q)
+      );
+    });
+    rows = [...rows].sort((a, b) => {
+      if (sortBy === "name") return a.name.localeCompare(b.name);
+      const aT = a.createdAt ? Date.parse(a.createdAt) : 0;
+      const bT = b.createdAt ? Date.parse(b.createdAt) : 0;
+      return sortBy === "oldest" ? aT - bT : bT - aT;
+    });
+    return rows;
+  }, [data.catalogs, search, statusFilter, sortBy]);
 
-  const filteredCategories = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return data.categories;
-    return data.categories.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        (c.subCategories || []).some((s) => s.toLowerCase().includes(q))
-    );
-  }, [data.categories, search]);
+  const totalPages = Math.max(1, Math.ceil(filteredCatalogs.length / pageSize));
+  const pagedCatalogs = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filteredCatalogs.slice(start, start + pageSize);
+  }, [filteredCatalogs, page]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, statusFilter, sortBy]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
+
+  const formatCreatedAt = (value?: string) => {
+    if (!value) return "—";
+    const d = new Date(value);
+    if (Number.isNaN(d.getTime())) return "—";
+    return d.toLocaleString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  const heroCoverRaw =
+    data.catalogs.find((c) => c.coverImage)?.coverImage || "";
+  const heroCover = heroCoverRaw
+    ? designAssetUrl(heroCoverRaw)
+    : "/images/catalogue/placeholder.jpg";
 
   const filteredUoms = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -418,6 +480,11 @@ export default function QuotationCatalogs() {
   const resetCatalogForm = () => {
     setFormName("");
     setFormDescription("");
+    setFormCode("");
+    setFormCategory("");
+    setFormCoverImage("");
+    setPendingCoverFile(null);
+    setFormStatus("ACTIVE");
     setFormAbbr("");
     setFormMargin("0");
     setFormMarginUnit("%");
@@ -429,24 +496,54 @@ export default function QuotationCatalogs() {
   };
 
   const openCreate = () => {
+    if (tab === "catalogs") {
+      router.push("/settings/quotations/catalogs/new");
+      return;
+    }
     setEditingId(null);
     resetCatalogForm();
     setShowForm(true);
   };
 
   const openEditCatalog = (row: Catalog) => {
-    setEditingId(row.id);
-    setFormName(row.name);
-    setFormDescription(row.description);
-    setFormAbbr("");
-    setFormMargin(String(row.margin ?? 0));
-    setFormMarginUnit(row.marginUnit || "%");
-    setFormDiscount(String(row.discount ?? 0));
-    setFormDiscountUnit(row.discountUnit || "%");
-    setFormTax(row.tax || "");
-    setFormHsn(row.hsnCode || "");
-    setFormSubCategories([""]);
-    setShowForm(true);
+    router.push(`/settings/quotations/catalogs/${row.id}`);
+  };
+
+  const openEditCatalogInfo = (row: Catalog) => {
+    router.push(`/settings/quotations/catalogs/${row.id}/edit`);
+  };
+
+  const onPickCoverImage = async (file: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setError("Please choose an image file");
+      return;
+    }
+    if (!editingId) {
+      setPendingCoverFile(file);
+      setFormCoverImage(URL.createObjectURL(file));
+      return;
+    }
+    try {
+      setCoverUploading(true);
+      setError("");
+      const saved = await quotationCatalogsApi.uploadItemImage(editingId, file);
+      if (!saved?.url) throw new Error("Cover upload failed");
+      setPendingCoverFile(null);
+      setFormCoverImage(saved.url);
+      setNotice("Cover image added");
+      window.setTimeout(() => setNotice(""), 1800);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Cover upload failed"
+      );
+    } finally {
+      setCoverUploading(false);
+    }
   };
 
   const openEditCategory = (row: Category) => {
@@ -546,7 +643,11 @@ export default function QuotationCatalogs() {
     if (tab === "catalogs") {
       const catalogFields = {
         name: formName.trim(),
+        code: formCode.trim(),
+        category: formCategory.trim(),
         description: formDescription.trim(),
+        coverImage: formCoverImage.trim() || undefined,
+        status: formStatus,
         margin: Number(formMargin) || 0,
         marginUnit: formMarginUnit,
         discount: Number(formDiscount) || 0,
@@ -554,7 +655,7 @@ export default function QuotationCatalogs() {
         tax: formTax,
         hsnCode: formHsn.trim(),
       };
-      const nextCatalogs = editingId
+      let nextCatalogs = editingId
         ? data.catalogs.map((c) =>
             c.id === editingId ? { ...c, ...catalogFields } : c
           )
@@ -562,41 +663,34 @@ export default function QuotationCatalogs() {
             {
               id: `cat-${Date.now()}`,
               items: 0,
+              catalogItems: [],
               ...catalogFields,
+              coverImage: pendingCoverFile ? undefined : catalogFields.coverImage,
             },
             ...data.catalogs,
           ];
       await persist({ ...data, catalogs: nextCatalogs });
-    } else if (tab === "categories") {
-      const subs = formSubCategories
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const nextCategories = editingId
-        ? data.categories.map((c) =>
-            c.id === editingId
-              ? {
-                  ...c,
-                  name: formName.trim(),
-                  subCategories: subs,
-                  subCategoryImages: Object.fromEntries(
-                    Object.entries(c.subCategoryImages || {}).filter(([key]) =>
-                      subs.some(
-                        (s) => s.toLowerCase() === key.toLowerCase()
-                      )
-                    )
-                  ),
-                }
-              : c
-          )
-        : [
-            {
-              id: `c-${Date.now()}`,
-              name: formName.trim(),
-              subCategories: subs,
-            },
-            ...data.categories,
-          ];
-      await persist({ ...data, categories: nextCategories });
+      if (!editingId && pendingCoverFile) {
+        const createdId = nextCatalogs[0]?.id;
+        if (createdId) {
+          try {
+            setCoverUploading(true);
+            const saved = await quotationCatalogsApi.uploadItemImage(
+              createdId,
+              pendingCoverFile
+            );
+            if (saved?.url) {
+              nextCatalogs = nextCatalogs.map((c) =>
+                c.id === createdId ? { ...c, coverImage: saved.url } : c
+              );
+              await persist({ ...data, catalogs: nextCatalogs });
+            }
+          } finally {
+            setCoverUploading(false);
+            setPendingCoverFile(null);
+          }
+        }
+      }
     } else if (tab === "uoms") {
       const name = formName.trim();
       const nextUoms = editingId
@@ -623,7 +717,7 @@ export default function QuotationCatalogs() {
     setShowForm(false);
     setNotice(editingId ? "Updated successfully" : "Created successfully");
     window.setTimeout(() => setNotice(""), 1800);
-  };
+};
 
   const deleteCatalog = (id: string) => {
     const row = data.catalogs.find((c) => c.id === id);
@@ -745,7 +839,7 @@ export default function QuotationCatalogs() {
   };
 
   const handleImport = () => {
-    setNotice("Import is ready â€” connect a CSV/Excel file next.");
+    setNotice("Import is ready — connect a CSV/Excel file next.");
     window.setTimeout(() => setNotice(""), 2500);
   };
 
@@ -777,30 +871,68 @@ export default function QuotationCatalogs() {
         </div>
       )}
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <Link
-              href="/settings"
-              className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-gray-500 hover:bg-gray-100 hover:text-gray-800 dark:hover:bg-white/[0.06]"
-              aria-label="Back to settings"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M15 18l-6-6 6-6"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </Link>
-            <h1 className="text-xl font-semibold text-gray-900 dark:text-white/90 sm:text-2xl">
-              Quotation Catalogs
-            </h1>
+      <div className="space-y-5">
+        <div className="rounded-2xl border border-[#171717]/15 bg-gradient-to-br from-[#171717]/[0.08] via-white to-white p-4 shadow-sm dark:from-[#171717]/10 dark:via-gray-950 dark:to-gray-950 sm:p-5">
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="flex items-start gap-3">
+              <Link
+                href="/settings"
+                className="mt-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-[#171717]/25 bg-white text-[#171717] shadow-sm hover:bg-[#171717]/5"
+                aria-label="Back to settings"
+                title="Back to settings"
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                  <path
+                    d="M15 18l-6-6 6-6"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </Link>
+              <div>
+                <p className="text-xs font-medium text-[#171717]">
+                  Settings <span className="text-[#171717]/50">›</span> Catalog
+                  Management <span className="text-[#171717]/50">›</span>{" "}
+                  {tab === "catalogs"
+                    ? "Catalogs"
+                    : tab === "uoms"
+                      ? "UOMs"
+                      : "Pending Approvals"}
+                </p>
+                <h1 className="mt-1 text-2xl font-semibold tracking-tight text-gray-900 dark:text-white/90 sm:text-3xl">
+                  Catalog Management
+                </h1>
+                <p className="mt-1 max-w-xl text-sm text-gray-600 dark:text-gray-400">
+                  {tab === "uoms"
+                    ? "Manage units of measure used across catalog items and quotations."
+                    : tab === "pending"
+                      ? "Review catalog or item changes waiting for approval."
+                      : "Explore and manage your product catalogs, units, and approvals."}
+                </p>
+              </div>
+            </div>
+            {tab === "catalogs" ? (
+              <button
+                type="button"
+                onClick={openCreate}
+                className={`inline-flex h-11 items-center gap-2 rounded-xl ${accent.bg} px-4 text-sm font-semibold text-white shadow-md shadow-[#171717]/25 ${accent.bgHover}`}
+              >
+                <span className="text-lg leading-none">+</span> Create Catalog
+              </button>
+            ) : tab === "uoms" ? (
+              <button
+                type="button"
+                onClick={openCreate}
+                className={`inline-flex h-11 items-center gap-2 rounded-xl ${accent.bg} px-4 text-sm font-semibold text-white shadow-md shadow-[#171717]/25 ${accent.bgHover}`}
+              >
+                <span className="text-lg leading-none">+</span> Add UOM
+              </button>
+            ) : null}
           </div>
 
-          <div className="mt-4 flex items-center gap-5 border-b border-gray-200 dark:border-gray-800">
+          <div className="mt-4 inline-flex flex-wrap gap-1 rounded-xl border border-[#171717]/15 bg-white/80 p-1 shadow-sm dark:bg-gray-900/60">
             {tabs.map((t) => (
               <button
                 key={t.id}
@@ -809,333 +941,267 @@ export default function QuotationCatalogs() {
                   setTab(t.id);
                   setSearch("");
                 }}
-                className={`relative -mb-px pb-3 text-sm font-medium transition ${
+                className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
                   tab === t.id
-                    ? `${accent.text}`
-                    : "text-gray-500 hover:text-gray-800 dark:text-gray-400"
+                    ? `${accent.bg} text-white shadow-sm`
+                    : "text-gray-600 hover:bg-[#171717]/10 hover:text-[#171717] dark:text-gray-300"
                 }`}
               >
                 {t.label}
-                {tab === t.id && (
-                  <span
-                    className={`absolute inset-x-0 bottom-0 h-0.5 ${accent.underline}`}
-                  />
-                )}
               </button>
             ))}
           </div>
         </div>
 
-        {tab === "catalogs" && (
-          <div className="flex flex-wrap items-center gap-2 sm:pt-1">
-            <div className="relative min-w-[180px] flex-1 sm:w-56 sm:flex-none">
-              <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-gray-400">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
-                  <path
-                    d="M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.3-4.3"
-                    stroke="currentColor"
-                    strokeWidth="2"
-                    strokeLinecap="round"
-                  />
-                </svg>
-              </span>
-              <input
-                type="search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search"
-                className={`h-10 w-full rounded-lg border border-gray-200 bg-white pl-9 pr-3 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-hidden focus:ring-3 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 ${accent.ring}`}
+        {tab === "catalogs" ? (
+          <>
+            <div className="relative overflow-hidden rounded-2xl">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={heroCover}
+                alt=""
+                className="h-44 w-full object-cover sm:h-52"
+                onError={(e) => {
+                  const el = e.currentTarget;
+                  if (el.src.includes("/images/catalogue/placeholder.jpg")) {
+                    return;
+                  }
+                  el.src = "/images/catalogue/placeholder.jpg";
+                }}
               />
+              <div className="absolute inset-0 bg-gradient-to-r from-black/70 via-black/45 to-black/20" />
+              <div className="absolute inset-0 flex flex-col justify-center px-6 sm:px-8">
+                <h2 className="text-2xl font-semibold text-white sm:text-3xl">
+                  Premium Interior Catalogs
+                </h2>
+                <p className="mt-2 max-w-lg text-sm text-white/85">
+                  Discover our curated collection of premium interior products.
+                </p>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={handleImport}
-              className={`inline-flex h-10 items-center justify-center rounded-lg border ${accent.border} bg-white px-4 text-sm font-medium ${accent.text} hover:bg-[#E85D75]/5 dark:bg-transparent`}
-            >
-              Import
-            </button>
-            <button
-              type="button"
-              onClick={openCreate}
-              className={`inline-flex h-10 items-center justify-center rounded-lg ${accent.bg} px-4 text-sm font-medium text-white ${accent.bgHover}`}
-            >
-              Create
-            </button>
-          </div>
-        )}
 
-        {tab === "categories" && (
-          <div className="flex items-center gap-2 sm:pt-1">
-            <button
-              type="button"
-              onClick={openCreate}
-              className={`inline-flex h-10 items-center justify-center rounded-lg ${accent.bg} px-4 text-sm font-medium text-white ${accent.bgHover}`}
-            >
-              + Category
-            </button>
-          </div>
-        )}
-
-        {tab === "uoms" && (
-          <div className="flex flex-wrap items-center gap-2 sm:pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                setNotice(
-                  "Approximations â€” map alternate UOM spellings (coming next)."
-                );
-                window.setTimeout(() => setNotice(""), 2500);
-              }}
-              className={`inline-flex h-10 items-center justify-center gap-2 rounded-lg border ${accent.border} bg-white px-4 text-sm font-medium ${accent.text} hover:bg-[#E85D75]/5 dark:bg-transparent`}
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
-                <path
-                  d="M4 7h16M4 12h10M4 17h7"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
+            <div className="flex flex-col gap-3 rounded-2xl border border-[#171717]/15 bg-white p-3 shadow-sm dark:border-[#171717]/20 dark:bg-white/[0.03] sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#171717]/70">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
+                    <path
+                      d="M11 19a8 8 0 100-16 8 8 0 000 16zM21 21l-4.3-4.3"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                </span>
+                <input
+                  type="search"
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder="Search catalog..."
+                  className={`h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-3 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-hidden focus:ring-3 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 ${accent.ring}`}
                 />
-                <path
-                  d="M18 10l2 2-6 6H10v-4l6-6z"
-                  stroke="currentColor"
-                  strokeWidth="1.8"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-              Approximations
-            </button>
-            <button
-              type="button"
-              onClick={openCreate}
-              className={`inline-flex h-10 items-center justify-center gap-1 rounded-lg ${accent.bg} px-4 text-sm font-medium text-white ${accent.bgHover}`}
-            >
-              + UOM
-            </button>
-          </div>
-        )}
+              </div>
+              <select
+                value={statusFilter}
+                onChange={(e) =>
+                  setStatusFilter(e.target.value as "ALL" | CatalogStatus)
+                }
+                className={`h-11 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 ${accent.ring}`}
+              >
+                <option value="ALL">All Status</option>
+                <option value="ACTIVE">Active</option>
+                <option value="DRAFT">Draft</option>
+                <option value="ARCHIVED">Inactive</option>
+              </select>
+              <select
+                value={sortBy}
+                onChange={(e) =>
+                  setSortBy(e.target.value as "newest" | "oldest" | "name")
+                }
+                className={`h-11 rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 ${accent.ring}`}
+              >
+                <option value="newest">Newest First</option>
+                <option value="oldest">Oldest First</option>
+                <option value="name">Name A–Z</option>
+              </select>
+            </div>
+          </>
+        ) : null}
       </div>
 
       {loading ? (
         <div className="rounded-xl border border-gray-200 bg-white px-4 py-10 text-center text-sm text-gray-500 dark:border-gray-800">
-          Loading catalogsâ€¦
+          Loading catalogs…
         </div>
       ) : tab === "catalogs" ? (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
+        <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800">
           <div className="max-w-full overflow-x-auto">
-            <Table>
-              <TableHeader className="border-b border-gray-100 bg-gray-50 dark:border-white/[0.05] dark:bg-white/[0.02]">
-                <TableRow>
-                  {["S.No.", "Name", "Description", "Items", "Actions"].map(
-                    (h) => (
-                      <TableCell
-                        key={h}
-                        isHeader
-                        className={`px-4 py-3 text-theme-xs font-medium text-gray-500 dark:text-gray-400 ${
-                          h === "Items" || h === "Actions"
-                            ? "text-end"
-                            : "text-start"
-                        }`}
-                      >
-                        {h}
-                      </TableCell>
-                    )
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredCatalogs.map((row, index) => (
-                  <TableRow
-                    key={row.id}
-                    className={`cursor-pointer transition hover:bg-[#E85D75]/5 ${
-                      index % 2 === 0
-                        ? "bg-white dark:bg-transparent"
-                        : "bg-gray-50/70 dark:bg-white/[0.02]"
-                    }`}
-                    onClick={() =>
-                      router.push(`/settings/quotations/catalogs/${row.id}`)
-                    }
-                  >
-                    <TableCell className="px-4 py-3.5 text-sm text-gray-600 dark:text-gray-400">
-                      {index + 1}
-                    </TableCell>
-                    <TableCell className="px-4 py-3.5 text-start">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="max-w-[280px] truncate text-sm font-medium text-gray-800 dark:text-white/90"
-                          title={row.name}
-                        >
-                          {row.name}
-                        </span>
-                        {row.isDefault && (
-                          <span
-                            className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-success-500 text-white"
-                            title="Default catalog"
-                          >
-                            <svg
-                              width="11"
-                              height="11"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                            >
-                              <path
-                                d="M5 13l4 4L19 7"
-                                stroke="currentColor"
-                                strokeWidth="3"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          </span>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell className="px-4 py-3.5 text-sm text-gray-500 dark:text-gray-400">
-                      {row.description || "â€”"}
-                    </TableCell>
-                    <TableCell className="px-4 py-3.5 text-end text-sm text-gray-700 dark:text-gray-300">
-                      {row.catalogItems?.length ?? row.items}
-                    </TableCell>
-                    <TableCell
-                      className="px-4 py-3.5"
-                      onClick={(e) => e.stopPropagation()}
+            <table className="min-w-[1280px] w-full border-collapse">
+              <thead>
+                <tr className="border-b border-gray-100 bg-[#fafafa] dark:bg-white/[0.03]">
+                  {[
+                    { label: "#", className: "w-14" },
+                    { label: "Catalog", className: "min-w-[200px]" },
+                    { label: "Cover Image", className: "w-32" },
+                    { label: "Items", className: "w-24" },
+                    { label: "Model", className: "w-36" },
+                    {
+                      label: "PER SQ FT/QTY/PRICE",
+                      className: "w-40",
+                    },
+                    { label: "Description", className: "min-w-[200px]" },
+                    { label: "Status", className: "w-28" },
+                    { label: "Created At", className: "w-40" },
+                    { label: "Actions", className: "w-36" },
+                  ].map((col) => (
+                    <th
+                      key={col.label}
+                      className={`${col.className} px-4 py-3 text-left text-xs font-semibold text-gray-500`}
                     >
-                      <MoreMenu
-                        showDefault={!row.isDefault}
-                        onEdit={() => openEditCatalog(row)}
-                        onDelete={() => deleteCatalog(row.id)}
-                        onSetDefault={() => void setDefaultCatalog(row.id)}
-                      />
-                    </TableCell>
-                  </TableRow>
-                ))}
-                {filteredCatalogs.length === 0 && (
-                  <TableRow>
-                    <TableCell className="px-4 py-12 text-center text-sm text-gray-500">
-                      No catalogs found. Create your first catalog to get
-                      started.
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </div>
-      ) : tab === "categories" ? (
-        <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
-          <div className="max-w-full overflow-x-auto">
-            <Table>
-              <TableHeader className="border-b border-gray-100 bg-white dark:border-white/[0.05]">
-                <TableRow>
-                  <TableCell
-                    isHeader
-                    className="w-10 px-3 py-3 text-start text-theme-xs font-medium text-gray-500"
-                  >
-                    {" "}
-                  </TableCell>
-                  <TableCell
-                    isHeader
-                    className="px-3 py-3 text-start text-theme-xs font-medium text-gray-500"
-                  >
-                    Name
-                  </TableCell>
-                  <TableCell
-                    isHeader
-                    className="px-3 py-3 text-start text-theme-xs font-medium text-gray-500"
-                  >
-                    Sub Categories
-                  </TableCell>
-                  <TableCell
-                    isHeader
-                    className="px-3 py-3 text-end text-theme-xs font-medium text-gray-500"
-                  >
-                    Action
-                  </TableCell>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredCategories.map((row) => {
-                  const expanded = expandedCategories.includes(row.id);
-                  const subs = row.subCategories || [];
+                      {col.label}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {pagedCatalogs.map((row, index) => {
+                  const catalogItems = row.catalogItems || [];
+                  const itemCount = catalogItems.length || row.items || 0;
+                  const cover = row.coverImage || "";
+                  const modelLabel = (row.model || "").trim() || "—";
+                  const totalPrice = catalogItems.reduce((sum, item) => {
+                    const nested = Array.isArray(item.descriptionItems)
+                      ? item.descriptionItems
+                      : [];
+                    const nestedTotal = nested.reduce(
+                      (s, r) => s + (Number(r.price) || 0),
+                      0
+                    );
+                    const itemPrice = Number(item.price) || 0;
+                    return (
+                      sum +
+                      (itemPrice > 0
+                        ? itemPrice
+                        : nestedTotal > 0
+                          ? nestedTotal
+                          : 0)
+                    );
+                  }, 0);
+                  const active = (row.status || "ACTIVE") === "ACTIVE";
+                  const inactive =
+                    row.status === "ARCHIVED" || row.status === "DRAFT";
                   return (
-                    <React.Fragment key={row.id}>
-                      <TableRow className="border-b border-gray-100 dark:border-white/[0.04]">
-                        <TableCell className="px-3 py-3.5">
-                          <button
-                            type="button"
-                            onClick={() => toggleCategory(row.id)}
-                            className="inline-flex h-7 w-7 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                            aria-label={expanded ? "Collapse" : "Expand"}
+                    <tr
+                      key={row.id}
+                      className="border-b border-gray-100 align-middle dark:border-white/[0.05]"
+                    >
+                      <td className="px-4 py-4 text-sm text-gray-500">
+                        {(page - 1) * pageSize + index + 1}
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="min-w-0">
+                          <p className="text-sm font-semibold text-gray-900 dark:text-white/90">
+                            {row.name}
+                          </p>
+                          <p className="mt-0.5 line-clamp-1 text-xs text-gray-500">
+                            {row.code
+                              ? `${row.code}${row.isDefault ? " · Default" : ""}`
+                              : row.isDefault
+                                ? "Default catalog"
+                                : "Interior catalog"}
+                          </p>
+                        </div>
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="h-14 w-20 overflow-hidden rounded-lg border border-gray-200 bg-gray-50 dark:border-gray-700">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={
+                              cover
+                                ? designAssetUrl(cover)
+                                : "/images/catalogue/placeholder.jpg"
+                            }
+                            alt=""
+                            className={`h-full w-full object-cover ${
+                              cover ? "" : "opacity-60"
+                            }`}
+                          />
+                        </div>
+                      </td>
+                      <td className="px-4 py-4">
+                        <span className="inline-flex rounded-full bg-[#171717]/10 px-2.5 py-1 text-xs font-semibold text-[#171717]">
+                          {itemCount} Items
+                        </span>
+                      </td>
+                      <td className="px-4 py-4 text-sm font-medium text-gray-800 dark:text-gray-200">
+                        {modelLabel}
+                      </td>
+                      <td className="px-4 py-4 text-sm font-semibold text-gray-900 dark:text-white/90">
+                        {itemCount === 0
+                          ? "—"
+                          : `total ${totalPrice.toLocaleString("en-IN")}`}
+                      </td>
+                      <td className="px-4 py-4">
+                        <p className="line-clamp-2 max-w-xs text-sm text-gray-600 dark:text-gray-300">
+                          {row.description || "No description"}
+                        </p>
+                      </td>
+                      <td className="px-4 py-4">
+                        <span
+                          className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                            active
+                              ? "bg-emerald-50 text-emerald-700"
+                              : inactive
+                                ? "bg-red-50 text-red-600"
+                                : "bg-gray-100 text-gray-600"
+                          }`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              active ? "bg-emerald-500" : "bg-red-500"
+                            }`}
+                          />
+                          {active
+                            ? "Active"
+                            : row.status === "DRAFT"
+                              ? "Draft"
+                              : "Inactive"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4">
+                        <span className="inline-flex items-center gap-1.5 text-sm text-gray-600 dark:text-gray-300">
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            className="text-gray-400"
                           >
-                            <svg
-                              width="14"
-                              height="14"
-                              viewBox="0 0 24 24"
-                              fill="none"
-                              className={`transition ${expanded ? "rotate-90" : ""}`}
-                            >
-                              <path
-                                d="M9 6l6 6-6 6"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                              />
-                            </svg>
-                          </button>
-                        </TableCell>
-                        <TableCell className="px-3 py-3.5 text-start">
-                          <div className="flex items-center gap-3">
-                            <ImageActions
-                              url={row.imageUrl}
-                              busy={imageBusy === `${row.id}:`}
-                              onReplace={() => pickCategoryImage(row.id)}
-                              onDelete={() => void deleteCategoryImage(row.id)}
+                            <rect
+                              x="3"
+                              y="5"
+                              width="18"
+                              height="16"
+                              rx="2"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
                             />
-                            <div className="flex items-center gap-2">
-                            <span className="text-sm font-medium text-gray-800 dark:text-white/90">
-                              {row.name}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => openEditCategory(row)}
-                              className="inline-flex h-7 w-7 items-center justify-center rounded text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-                              aria-label={`Edit ${row.name}`}
-                            >
-                              <svg
-                                width="14"
-                                height="14"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                              >
-                                <path
-                                  d="M4 20h4l10.5-10.5a2.121 2.121 0 00-3-3L5 17v3z"
-                                  stroke="currentColor"
-                                  strokeWidth="1.8"
-                                  strokeLinecap="round"
-                                  strokeLinejoin="round"
-                                />
-                                <path
-                                  d="M13.5 6.5l3 3"
-                                  stroke="currentColor"
-                                  strokeWidth="1.8"
-                                  strokeLinecap="round"
-                                />
-                              </svg>
-                            </button>
-                          </div>
-                          </div>
-                        </TableCell>
-                        <TableCell className="px-3 py-3.5 text-sm text-gray-600 dark:text-gray-400">
-                          {subs.length} Sub Categor
-                          {subs.length === 1 ? "y" : "ies"}
-                        </TableCell>
-                        <TableCell className="px-3 py-3.5 text-end">
+                            <path
+                              d="M3 10h18M8 3v4M16 3v4"
+                              stroke="currentColor"
+                              strokeWidth="1.8"
+                              strokeLinecap="round"
+                            />
+                          </svg>
+                          {formatCreatedAt(row.createdAt)}
+                        </span>
+                      </td>
+                      <td className="px-4 py-4">
+                        <div className="flex items-center gap-1.5">
                           <button
                             type="button"
-                            onClick={() => deleteCategory(row.id)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-error-500 hover:bg-error-50"
-                            aria-label={`Delete ${row.name}`}
+                            title="View"
+                            onClick={() => openEditCatalog(row)}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
                           >
                             <svg
                               width="16"
@@ -1144,117 +1210,132 @@ export default function QuotationCatalogs() {
                               fill="none"
                             >
                               <path
-                                d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"
+                                d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"
                                 stroke="currentColor"
                                 strokeWidth="1.8"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
+                              />
+                              <circle
+                                cx="12"
+                                cy="12"
+                                r="3"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
                               />
                             </svg>
                           </button>
-                        </TableCell>
-                      </TableRow>
-                      {expanded && (
-                        <TableRow className="bg-gray-50/80 dark:bg-white/[0.02]">
-                          <TableCell className="px-3 py-3" />
-                          <TableCell
-                            className="px-3 py-4"
-                            colSpan={3}
+                          <button
+                            type="button"
+                            title="Edit"
+                            onClick={() => openEditCatalogInfo(row)}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50"
                           >
-                            <div className="space-y-3">
-                              {subs.length === 0 ? (
-                                <p className="text-xs text-gray-400">
-                                  No sub categories yet.
-                                </p>
-                              ) : (
-                                <div className="space-y-2">
-                                  {subs.map((sub) => {
-                                    const subUrl =
-                                      Object.entries(
-                                        row.subCategoryImages || {}
-                                      ).find(
-                                        ([key]) =>
-                                          key.toLowerCase() === sub.toLowerCase()
-                                      )?.[1] || null;
-                                    return (
-                                      <div
-                                        key={sub}
-                                        className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 ring-1 ring-gray-200 dark:bg-gray-900 dark:ring-gray-700"
-                                      >
-                                        <div className="flex min-w-0 items-center gap-3">
-                                          <ImageActions
-                                            url={subUrl}
-                                            busy={imageBusy === `${row.id}:${sub}`}
-                                            onReplace={() =>
-                                              pickCategoryImage(row.id, sub)
-                                            }
-                                            onDelete={() =>
-                                              void deleteCategoryImage(row.id, sub)
-                                            }
-                                          />
-                                          <span className="truncate text-sm font-medium text-gray-700 dark:text-gray-300">
-                                            {sub}
-                                          </span>
-                                        </div>
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            removeSubCategory(row.id, sub)
-                                          }
-                                          className="text-xs font-medium text-error-500 hover:underline"
-                                        >
-                                          Delete
-                                        </button>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                              <div className="flex max-w-md gap-2">
-                                <input
-                                  type="text"
-                                  value={subDrafts[row.id] || ""}
-                                  onChange={(e) =>
-                                    setSubDrafts((prev) => ({
-                                      ...prev,
-                                      [row.id]: e.target.value,
-                                    }))
-                                  }
-                                  onKeyDown={(e) => {
-                                    if (e.key === "Enter") {
-                                      e.preventDefault();
-                                      void addSubCategory(row.id);
-                                    }
-                                  }}
-                                  placeholder="Add sub category"
-                                  className={`h-9 flex-1 rounded-lg border border-gray-300 bg-white px-3 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-hidden focus:ring-3 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 ${accent.ring}`}
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => void addSubCategory(row.id)}
-                                  className={`inline-flex h-9 items-center rounded-lg ${accent.bg} px-3 text-sm font-medium text-white ${accent.bgHover}`}
-                                >
-                                  Add
-                                </button>
-                              </div>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </React.Fragment>
+                            <svg
+                              width="15"
+                              height="15"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                            >
+                              <path
+                                d="M4 20h4l10.5-10.5a2.1 2.1 0 00-3-3L5 17v3z"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinejoin="round"
+                              />
+                              <path
+                                d="M13.5 6.5l3 3"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            title="Delete"
+                            onClick={() => deleteCatalog(row.id)}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-red-100 bg-red-50 text-red-500 hover:bg-red-100"
+                          >
+                            <svg
+                              width="15"
+                              height="15"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                            >
+                              <path
+                                d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 002 2h6a2 2 0 002-2l1-12M9 7V5a2 2 0 012-2h2a2 2 0 012 2v2"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
                   );
                 })}
-                {filteredCategories.length === 0 && (
-                  <TableRow>
-                    <TableCell className="px-4 py-12 text-center text-sm text-gray-500">
-                      No categories yet. Click + Category to add one.
-                    </TableCell>
-                  </TableRow>
+                {pagedCatalogs.length === 0 && (
+                  <tr>
+                    <td
+                      colSpan={10}
+                      className="px-4 py-14 text-center text-sm text-gray-500"
+                    >
+                      No catalogs found. Create your first catalog to get
+                      started.
+                    </td>
+                  </tr>
                 )}
-              </TableBody>
-            </Table>
+              </tbody>
+            </table>
+          </div>
+          <div className="flex flex-col gap-3 border-t border-gray-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between dark:border-white/[0.06]">
+            <p className="text-sm text-gray-500">
+              Showing{" "}
+              {filteredCatalogs.length === 0
+                ? "0"
+                : `${(page - 1) * pageSize + 1}–${Math.min(
+                    page * pageSize,
+                    filteredCatalogs.length
+                  )}`}{" "}
+              of {filteredCatalogs.length} catalogs.
+            </p>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                disabled={page <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 disabled:opacity-40"
+              >
+                ‹
+              </button>
+              {Array.from({ length: totalPages }, (_, i) => i + 1)
+                .slice(0, 5)
+                .map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => setPage(n)}
+                    className={`inline-flex h-9 min-w-9 items-center justify-center rounded-lg px-2 text-sm font-medium ${
+                      page === n
+                        ? `${accent.bg} text-white`
+                        : "border border-gray-200 text-gray-600 hover:bg-gray-50"
+                    }`}
+                  >
+                    {n}
+                  </button>
+                ))}
+              <button
+                type="button"
+                disabled={page >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 disabled:opacity-40"
+              >
+                ›
+              </button>
+            </div>
           </div>
         </div>
+
       ) : tab === "uoms" ? (
         <div className="overflow-hidden rounded-xl border border-gray-200 bg-white dark:border-gray-800 dark:bg-white/[0.03]">
           <div className="max-w-full overflow-x-auto">
@@ -1297,7 +1378,7 @@ export default function QuotationCatalogs() {
                       <button
                         type="button"
                         onClick={() => deleteUom(row.id)}
-                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${accent.text} hover:bg-[#E85D75]/10`}
+                        className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${accent.text} hover:bg-[#171717]/10`}
                         aria-label={`Delete ${row.name}`}
                       >
                         <svg
@@ -1331,7 +1412,7 @@ export default function QuotationCatalogs() {
         </div>
       ) : (
         <div className="rounded-xl border border-dashed border-gray-200 bg-white px-6 py-16 text-center dark:border-gray-800 dark:bg-white/[0.03]">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#E85D75]/10 text-[#E85D75]">
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-[#171717]/10 text-[#171717]">
             <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
               <path
                 d="M9 11l3 3L22 4"
@@ -1357,302 +1438,55 @@ export default function QuotationCatalogs() {
         </div>
       )}
 
-      {showForm && (
+      
+
+      {showForm && tab === "uoms" ? (
         <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/40 p-4">
-          <div
-            className={`w-full rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-700 dark:bg-gray-900 ${
-              tab === "catalogs"
-                ? "max-w-xl"
-                : tab === "categories"
-                  ? "max-w-2xl"
-                  : "max-w-md"
-            }`}
-          >
-            {tab === "categories" ? (
-              <>
-                <div className="mb-6 flex items-center justify-between">
-                  <h3 className="text-xl font-semibold text-gray-800 dark:text-white/90">
-                    {editingId ? "Edit Category" : "Create Category"}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setShowForm(false)}
-                    className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-gray-100 text-gray-600 hover:bg-gray-200 dark:bg-white/[0.06] dark:text-gray-300"
-                    aria-label="Close"
-                  >
-                    âœ•
-                  </button>
-                </div>
-
-                <div className="space-y-5">
-                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-4">
-                    <label className="shrink-0 text-sm font-medium text-gray-700 dark:text-gray-300 sm:w-36">
-                      Category Name:
-                    </label>
-                    <input
-                      type="text"
-                      value={formName}
-                      onChange={(e) => setFormName(e.target.value)}
-                      className={fieldClass}
-                      placeholder="Enter category name"
-                    />
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <span className="text-sm font-medium text-gray-700 dark:text-gray-300">
-                      Add Sub Category
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setFormSubCategories((prev) => [...prev, ""])
-                      }
-                      className={`inline-flex h-8 w-8 items-center justify-center rounded-full ${accent.bg} text-lg font-semibold text-white ${accent.bgHover}`}
-                      aria-label="Add sub category"
-                    >
-                      +
-                    </button>
-                  </div>
-
-                  <div className="overflow-hidden rounded-xl border border-gray-200 dark:border-gray-700">
-                    <table className="min-w-full">
-                      <thead className="bg-gray-50 dark:bg-white/[0.04]">
-                        <tr>
-                          <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">
-                            S.No.
-                          </th>
-                          <th className="px-4 py-3 text-left text-xs font-medium text-gray-500">
-                            Sub Categories
-                          </th>
-                          <th className="px-4 py-3 text-right text-xs font-medium text-gray-500">
-                            Action
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {formSubCategories.map((sub, index) => (
-                          <tr
-                            key={`sub-row-${index}`}
-                            className="border-t border-gray-100 dark:border-white/[0.05]"
-                          >
-                            <td className="px-4 py-3 text-sm text-gray-600 dark:text-gray-400">
-                              {index + 1}
-                            </td>
-                            <td className="px-4 py-2">
-                              <input
-                                type="text"
-                                value={sub}
-                                onChange={(e) =>
-                                  setFormSubCategories((prev) =>
-                                    prev.map((v, i) =>
-                                      i === index ? e.target.value : v
-                                    )
-                                  )
-                                }
-                                placeholder="Enter sub category"
-                                className="h-10 w-full rounded-lg border border-transparent bg-transparent px-2 text-sm text-gray-800 placeholder:text-gray-400 focus:border-gray-200 focus:outline-hidden dark:text-white/90"
-                              />
-                            </td>
-                            <td className="px-4 py-3 text-right">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setFormSubCategories((prev) =>
-                                    prev.length <= 1
-                                      ? [""]
-                                      : prev.filter((_, i) => i !== index)
-                                  )
-                                }
-                                className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${accent.text} hover:bg-[#E85D75]/10`}
-                                aria-label="Remove sub category"
-                              >
-                                <svg
-                                  width="16"
-                                  height="16"
-                                  viewBox="0 0 24 24"
-                                  fill="none"
-                                >
-                                  <path
-                                    d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"
-                                    stroke="currentColor"
-                                    strokeWidth="1.8"
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                  />
-                                </svg>
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-
-                <div className="mt-8 flex justify-center">
-                  <button
-                    type="button"
-                    onClick={() => void saveForm()}
-                    disabled={saving || !formName.trim()}
-                    className={`inline-flex h-11 min-w-[140px] items-center justify-center rounded-lg ${accent.bg} px-8 text-sm font-medium text-white disabled:opacity-60 ${accent.bgHover}`}
-                  >
-                    {saving ? "Saving..." : editingId ? "Update" : "Create"}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="mb-5 flex items-center justify-between">
-                  <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
-                    {editingId ? "Edit" : "Create"}{" "}
-                    {tab === "uoms" ? "UOM" : "Catalog"}
-                  </h3>
-                  <button
-                    type="button"
-                    onClick={() => setShowForm(false)}
-                    className="text-gray-400 hover:text-gray-600"
-                  >
-                    âœ•
-                  </button>
-                </div>
-
-                {tab === "catalogs" ? (
-                  <div className="space-y-4">
-                    <div>
-                      <Label>
-                        Name<span className={accent.text}>*</span>
-                      </Label>
-                      <input
-                        type="text"
-                        value={formName}
-                        onChange={(e) => setFormName(e.target.value)}
-                        className={fieldClass}
-                        placeholder="Catalog Name"
-                      />
-                    </div>
-                    <div>
-                      <Label>Description</Label>
-                      <input
-                        type="text"
-                        value={formDescription}
-                        onChange={(e) => setFormDescription(e.target.value)}
-                        className={fieldClass}
-                        placeholder="Catalog description"
-                      />
-                    </div>
-                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <div>
-                        <Label>Margin</Label>
-                        <div className="flex">
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={formMargin}
-                            onChange={(e) => setFormMargin(e.target.value)}
-                            className={`h-11 min-w-0 flex-1 rounded-l-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 focus:outline-hidden focus:ring-3 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 ${accent.ring}`}
-                          />
-                          <select
-                            value={formMarginUnit}
-                            onChange={(e) =>
-                              setFormMarginUnit(e.target.value as "%" | "INR")
-                            }
-                            className={unitSelectClass}
-                          >
-                            <option value="%">%</option>
-                            <option value="INR">₹</option>
-                          </select>
-                        </div>
-                      </div>
-                      <div>
-                        <Label>Discount</Label>
-                        <div className="flex">
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            value={formDiscount}
-                            onChange={(e) => setFormDiscount(e.target.value)}
-                            className={`h-11 min-w-0 flex-1 rounded-l-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 focus:outline-hidden focus:ring-3 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 ${accent.ring}`}
-                          />
-                          <select
-                            value={formDiscountUnit}
-                            onChange={(e) =>
-                              setFormDiscountUnit(e.target.value as "%" | "INR")
-                            }
-                            className={unitSelectClass}
-                          >
-                            <option value="%">%</option>
-                            <option value="INR">₹</option>
-                          </select>
-                        </div>
-                      </div>
-                      <div>
-                        <Label>Tax</Label>
-                        <select
-                          value={formTax}
-                          onChange={(e) => setFormTax(e.target.value)}
-                          className={fieldClass}
-                        >
-                          <option value="">Select Default Tax</option>
-                          {TAX_OPTIONS.filter(Boolean).map((t) => (
-                            <option key={t} value={t}>
-                              {t}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                      <div>
-                        <Label>HSN/SAC Code</Label>
-                        <input
-                          type="text"
-                          value={formHsn}
-                          onChange={(e) => setFormHsn(e.target.value)}
-                          className={fieldClass}
-                          placeholder="Default HSN Code"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    <div>
-                      <Label>
-                        Name<span className={accent.text}>*</span>
-                      </Label>
-                      <input
-                        type="text"
-                        value={formName}
-                        onChange={(e) => setFormName(e.target.value)}
-                        className={fieldClass}
-                        placeholder="Enter UOM name"
-                      />
-                    </div>
-                  </div>
-                )}
-
-                <div className="mt-6 flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowForm(false)}
-                    className={`inline-flex h-10 items-center justify-center rounded-lg border ${accent.border} bg-white px-4 text-sm font-medium ${accent.text} hover:bg-[#E85D75]/5`}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void saveForm()}
-                    disabled={saving || !formName.trim()}
-                    className={`inline-flex h-10 items-center justify-center rounded-lg ${accent.bg} px-4 text-sm font-medium text-white disabled:opacity-60 ${accent.bgHover}`}
-                  >
-                    {saving ? "Saving..." : editingId ? "Update" : "Create"}
-                  </button>
-                </div>
-              </>
-            )}
+          <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-700 dark:bg-gray-900">
+            <div className="mb-5 flex items-center justify-between">
+              <h3 className="text-lg font-semibold text-gray-800 dark:text-white/90">
+                {editingId ? "Edit" : "Create"} UOM
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className="text-gray-400 hover:text-gray-600"
+                aria-label="Close"
+              >
+                ×
+              </button>
+            </div>
+            <div>
+              <Label>
+                Name<span className={accent.text}>*</span>
+              </Label>
+              <input
+                type="text"
+                value={formName}
+                onChange={(e) => setFormName(e.target.value)}
+                className={fieldClass}
+                placeholder="Enter UOM name"
+              />
+            </div>
+            <div className="mt-6 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setShowForm(false)}
+                className={`inline-flex h-10 items-center justify-center rounded-lg border ${accent.border} bg-white px-4 text-sm font-medium ${accent.text} hover:bg-[#171717]/5`}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void saveForm()}
+                disabled={saving || !formName.trim()}
+                className={`inline-flex h-10 items-center justify-center rounded-lg ${accent.bg} px-4 text-sm font-medium text-white disabled:opacity-60 ${accent.bgHover}`}
+              >
+                {saving ? "Saving..." : editingId ? "Update" : "Create"}
+              </button>
+            </div>
           </div>
         </div>
-      )}
-    </div>
+      ) : null}    </div>
   );
 }

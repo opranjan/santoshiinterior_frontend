@@ -25,12 +25,12 @@ import {
 type TabId = "series" | "catalogs" | "uoms";
 
 const accent = {
-  text: "text-[#E85D75]",
-  border: "border-[#E85D75]",
-  bg: "bg-[#E85D75]",
-  bgHover: "hover:bg-[#d94c65]",
-  underline: "bg-[#E85D75]",
-  ring: "focus:border-[#E85D75] focus:ring-[#E85D75]/15",
+  text: "text-[#171717]",
+  border: "border-[#171717]",
+  bg: "bg-[#171717]",
+  bgHover: "hover:bg-[#0a0a0a]",
+  underline: "bg-[#171717]",
+  ring: "focus:border-[#171717] focus:ring-[#171717]/15",
 };
 
 const fieldClass = `h-11 w-full rounded-lg border border-gray-300 bg-white px-4 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-hidden focus:ring-3 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 ${accent.ring}`;
@@ -608,7 +608,7 @@ export default function ModularCatalogPage() {
               type="button"
               onClick={() => void handleImport()}
               disabled={saving}
-              className={`inline-flex h-10 items-center justify-center rounded-lg border ${accent.border} bg-white px-4 text-sm font-medium ${accent.text} hover:bg-[#E85D75]/5 dark:bg-transparent disabled:opacity-60`}
+              className={`inline-flex h-10 items-center justify-center rounded-lg border ${accent.border} bg-white px-4 text-sm font-medium ${accent.text} hover:bg-[#171717]/5 dark:bg-transparent disabled:opacity-60`}
             >
               Import
             </button>
@@ -654,7 +654,7 @@ export default function ModularCatalogPage() {
                 {filteredSeries.map((row, index) => (
                   <TableRow
                     key={row.id}
-                    className={`cursor-pointer transition hover:bg-[#E85D75]/5 ${
+                    className={`cursor-pointer transition hover:bg-[#171717]/5 ${
                       index % 2 === 0
                         ? "bg-white dark:bg-transparent"
                         : "bg-gray-50/70 dark:bg-white/[0.02]"
@@ -733,7 +733,7 @@ export default function ModularCatalogPage() {
                 {filteredParts.map((row, index) => (
                   <TableRow
                     key={row.id}
-                    className={`transition hover:bg-[#E85D75]/5 ${
+                    className={`transition hover:bg-[#171717]/5 ${
                       index % 2 === 0 ? "bg-white" : "bg-gray-50/70"
                     }`}
                   >
@@ -799,7 +799,7 @@ export default function ModularCatalogPage() {
                 {filteredSizes.map((row, index) => (
                   <TableRow
                     key={row.id}
-                    className={`cursor-pointer transition hover:bg-[#E85D75]/5 ${
+                    className={`cursor-pointer transition hover:bg-[#171717]/5 ${
                       index % 2 === 0 ? "bg-white" : "bg-gray-50/70"
                     }`}
                     onClick={() => {
@@ -866,7 +866,7 @@ export default function ModularCatalogPage() {
                 {filteredCatalogs.map((row, index) => (
                   <TableRow
                     key={row.id}
-                    className={`cursor-pointer transition hover:bg-[#E85D75]/5 ${
+                    className={`cursor-pointer transition hover:bg-[#171717]/5 ${
                       index % 2 === 0
                         ? "bg-white dark:bg-transparent"
                         : "bg-gray-50/70 dark:bg-white/[0.02]"
@@ -973,7 +973,7 @@ export default function ModularCatalogPage() {
                               modularCatalogsApi.deleteUom(row.id)
                             )
                           }
-                          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${accent.text} hover:bg-[#E85D75]/10`}
+                          className={`inline-flex h-8 w-8 items-center justify-center rounded-lg ${accent.text} hover:bg-[#171717]/10`}
                           aria-label={`Delete ${row.name}`}
                         >
                           <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
@@ -1197,7 +1197,7 @@ export default function ModularCatalogPage() {
               <button
                 type="button"
                 onClick={() => setShowForm(false)}
-                className={`inline-flex h-10 items-center justify-center rounded-lg border ${accent.border} bg-white px-4 text-sm font-medium ${accent.text} hover:bg-[#E85D75]/5`}
+                className={`inline-flex h-10 items-center justify-center rounded-lg border ${accent.border} bg-white px-4 text-sm font-medium ${accent.text} hover:bg-[#171717]/5`}
               >
                 Cancel
               </button>
@@ -1232,7 +1232,7 @@ export default function ModularCatalogPage() {
                 type="button"
                 disabled={confirmBusy}
                 onClick={() => void confirm.onConfirm()}
-                className="inline-flex h-10 items-center rounded-lg bg-[#E85D75] px-4 text-sm font-medium text-white hover:bg-[#d94c65] disabled:opacity-50"
+                className="inline-flex h-10 items-center rounded-lg bg-[#171717] px-4 text-sm font-medium text-white hover:bg-[#0a0a0a] disabled:opacity-50"
               >
                 {confirmBusy ? "Deleting…" : "Delete"}
               </button>

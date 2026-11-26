@@ -1,15 +1,20 @@
 "use client";
 
 import React, { useMemo, useRef, useState } from "react";
-import { designAssetUrl } from "@/lib/designAssets";
+import { designAssetUrl, unwrapFrontendPublicUrl } from "@/lib/designAssets";
 import MakerRichTextEditor, {
   DEFAULT_BANK_HTML,
   DEFAULT_COMPANY_HTML,
   DEFAULT_TERMS_HTML,
   defaultPreparedHtml,
+  isStaleTermsHtml,
 } from "./MakerRichTextEditor";
+import QuotationBrandBanner, {
+  BRAND_LOGO_URL,
+  DEFAULT_BANNER_HERO,
+} from "./QuotationBrandBanner";
 
-const accent = "#E85D75";
+const accent = "#171717";
 
 function uid(prefix: string) {
   return `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -46,7 +51,7 @@ export type PageBreakMode = "none" | "before" | "after" | "avoid";
 export type ImageSizeMode = "half" | "full";
 
 export type FlowBlock =
-  | { id: string; type: "banner"; imageUrl: string }
+  | { id: string; type: "banner"; imageUrl: string; logoUrl?: string }
   | {
       id: string;
       type: "image";
@@ -78,31 +83,10 @@ export function createDefaultLayout(opts?: {
   const t = Date.now();
   return [
     {
-      id: `blk-img-full-${t}`,
-      type: "image",
-      imageUrl: "",
-      size: "full",
-      heightLevel: 2,
-      pageBreak: "none",
-      fit: "contain",
-      posX: 50,
-      posY: 50,
-    },
-    {
-      id: `blk-img-a-${t}`,
-      type: "image",
-      imageUrl: "",
-      size: "half",
-      heightLevel: 1,
-      pageBreak: "none",
-    },
-    {
-      id: `blk-img-b-${t}`,
-      type: "image",
-      imageUrl: "",
-      size: "half",
-      heightLevel: 1,
-      pageBreak: "none",
+      id: `blk-banner-${t}`,
+      type: "banner",
+      imageUrl: DEFAULT_BANNER_HERO,
+      logoUrl: BRAND_LOGO_URL,
     },
     {
       id: `blk-details-${t}`,
@@ -304,7 +288,7 @@ function ImageToolbar({
               onClick={() => onAlign(opt.x, 50)}
               className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-[10px] font-semibold hover:bg-gray-50 ${
                 Math.abs((posX ?? 50) - opt.x) < 1
-                  ? "bg-[#E85D75]/10 text-[#E85D75]"
+                  ? "bg-[#171717]/10 text-[#171717]"
                   : "text-gray-600"
               }`}
             >
@@ -324,7 +308,7 @@ function ImageToolbar({
           }
           onClick={() => onFit(fit === "cover" ? "contain" : "cover")}
           className={`inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-gray-50 ${
-            fit === "contain" ? "text-[#E85D75]" : "text-gray-600"
+            fit === "contain" ? "text-[#171717]" : "text-gray-600"
           }`}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
@@ -366,7 +350,7 @@ function ImageToolbar({
           title="Page break"
           onClick={() => setBreakOpen((v) => !v)}
           className={`inline-flex h-8 w-8 items-center justify-center rounded-full hover:bg-gray-50 ${
-            pageBreak !== "none" ? "text-[#E85D75]" : "text-gray-600"
+            pageBreak !== "none" ? "text-[#171717]" : "text-gray-600"
           }`}
         >
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
@@ -403,7 +387,7 @@ function ImageToolbar({
                 <span
                   className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded border ${
                     pageBreak === opt.id
-                      ? "border-[#E85D75] bg-[#E85D75] text-white"
+                      ? "border-[#171717] bg-[#171717] text-white"
                       : "border-gray-300"
                   }`}
                 >
@@ -420,7 +404,7 @@ function ImageToolbar({
         type="button"
         title="Delete"
         onClick={onDelete}
-        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#E85D75] hover:bg-[#E85D75]/10"
+        className="inline-flex h-8 w-8 items-center justify-center rounded-full text-[#171717] hover:bg-[#171717]/10"
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
           <path
@@ -555,8 +539,8 @@ function UploadBox({
           fit === "contain" ? "maker-banner-slot bg-white" : ""
         } ${
           selected
-            ? "border-[#E85D75] bg-[#E85D75]/[0.04]"
-            : "border-[#E85D75]/70 bg-[#E85D75]/[0.03]"
+            ? "border-[#171717] bg-[#171717]/[0.04]"
+            : "border-[#171717]/70 bg-[#171717]/[0.03]"
         } text-gray-500`}
       >
         {imageUrl ? (
@@ -577,7 +561,7 @@ function UploadBox({
           <button
             type="button"
             onClick={() => inputRef.current?.click()}
-            className="flex h-full w-full flex-col items-center justify-center gap-1 text-[#E85D75] hover:bg-[#E85D75]/[0.06]"
+            className="flex h-full w-full flex-col items-center justify-center gap-1 text-[#171717] hover:bg-[#171717]/[0.06]"
           >
             <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
               <path
@@ -646,7 +630,7 @@ function BlockChrome({
     <div
       className={`group relative rounded-lg transition print:shadow-none print:ring-0 ${
         selected
-          ? "ring-2 ring-[#E85D75]/50"
+          ? "ring-2 ring-[#171717]/50"
           : "hover:ring-1 hover:ring-gray-200"
       }`}
       onClick={(e) => {
@@ -709,7 +693,7 @@ function BlockChrome({
               e.stopPropagation();
               onRemove();
             }}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#E85D75] hover:bg-[#E85D75]/10"
+            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#171717] hover:bg-[#171717]/10"
             title="Remove section"
           >
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
@@ -798,8 +782,8 @@ function FreeImage({
     <div
       className={`no-print absolute z-20 touch-none overflow-hidden rounded-md print:hidden ${
         selected
-          ? "border-2 border-[#E85D75] shadow-lg"
-          : "border border-dashed border-[#E85D75]/70"
+          ? "border-2 border-[#171717] shadow-lg"
+          : "border border-dashed border-[#171717]/70"
       }`}
       style={{
         left: block.x,
@@ -844,7 +828,7 @@ function FreeImage({
           type="button"
           data-no-drag
           onClick={() => inputRef.current?.click()}
-          className="flex h-full w-full flex-col items-center justify-center gap-1 text-[#E85D75]"
+          className="flex h-full w-full flex-col items-center justify-center gap-1 text-[#171717]"
         >
           <span className="text-xs font-medium">Upload Image</span>
         </button>
@@ -860,7 +844,7 @@ function FreeImage({
               type="button"
               data-no-drag
               onClick={() => inputRef.current?.click()}
-              className="rounded bg-white/95 px-2 py-1 text-[11px] font-medium text-[#E85D75] shadow"
+              className="rounded bg-white/95 px-2 py-1 text-[11px] font-medium text-[#171717] shadow"
             >
               {block.imageUrl ? "Replace" : "Upload"}
             </button>
@@ -875,7 +859,7 @@ function FreeImage({
           </div>
           <div
             data-no-drag
-            className="no-print absolute bottom-0 right-0 h-4 w-4 cursor-se-resize bg-[#E85D75]"
+            className="no-print absolute bottom-0 right-0 h-4 w-4 cursor-se-resize bg-[#171717]"
             style={{ clipPath: "polygon(100% 0, 100% 100%, 0 100%)" }}
             onPointerDown={(e) => {
               e.preventDefault();
@@ -940,6 +924,26 @@ export default function MakerLayoutCanvas({
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const draggingId = useRef<string | null>(null);
 
+  // Strip leftover logo/image slots under the banner as soon as they appear
+  React.useEffect(() => {
+    const cleaned = ensureBrandBanner(blocks);
+    if (cleaned.length === blocks.length) {
+      const same = cleaned.every((b, i) => {
+        const cur = blocks[i];
+        if (!cur || cur.id !== b.id || cur.type !== b.type) return false;
+        if (b.type === "banner" && cur.type === "banner") {
+          return (
+            b.imageUrl === cur.imageUrl &&
+            (b.logoUrl || BRAND_LOGO_URL) === (cur.logoUrl || BRAND_LOGO_URL)
+          );
+        }
+        return true;
+      });
+      if (same) return;
+    }
+    onBlocksChange(cleaned);
+  }, [blocks, onBlocksChange]);
+
   const selectedIndex = useMemo(
     () => blocks.findIndex((b) => b.id === selectedId),
     [blocks, selectedId]
@@ -984,6 +988,12 @@ export default function MakerLayoutCanvas({
       URL.revokeObjectURL(target.imageUrl);
     }
     if (
+      target?.type === "banner" &&
+      target.logoUrl?.startsWith("blob:")
+    ) {
+      URL.revokeObjectURL(target.logoUrl);
+    }
+    if (
       target?.type === "richtext" &&
       target.qrImageUrl?.startsWith("blob:")
     ) {
@@ -998,7 +1008,7 @@ export default function MakerLayoutCanvas({
   const blockLabel = (b: FlowBlock) => {
     switch (b.type) {
       case "banner":
-        return "Banner";
+        return "Brand header";
       case "image":
         return b.size === "full" ? "Image (full)" : "Image (half)";
       case "detailsRow":
@@ -1048,20 +1058,25 @@ export default function MakerLayoutCanvas({
     let body: React.ReactNode = null;
     let useImageChrome = false;
 
-    if (block.type === "banner" || block.type === "image") {
-      const imgBlock =
-        block.type === "image"
-          ? block
-          : {
-              ...block,
-              size: "full" as ImageSizeMode,
-              heightLevel: 2 as const,
-              pageBreak: "none" as PageBreakMode,
-            };
+    if (block.type === "banner") {
+      body = (
+        <QuotationBrandBanner
+          heroUrl={block.imageUrl || DEFAULT_BANNER_HERO}
+          logoUrl={block.logoUrl || BRAND_LOGO_URL}
+          selected={selected}
+          onSelect={() => setSelectedId(block.id)}
+          onLogoChange={(url) => {
+            if (block.logoUrl?.startsWith("blob:") && block.logoUrl !== url) {
+              URL.revokeObjectURL(block.logoUrl);
+            }
+            updateBlock(block.id, { logoUrl: url });
+          }}
+        />
+      );
+    } else if (block.type === "image") {
+      const imgBlock = block;
       const imgFit: "contain" | "cover" =
-        block.type === "banner"
-          ? "contain"
-          : block.fit || (block.size === "full" ? "contain" : "cover");
+        block.fit || (block.size === "full" ? "contain" : "cover");
       const canIncrease =
         imgBlock.size === "half" || imgBlock.heightLevel < 3;
       const canDecrease =
@@ -1071,14 +1086,14 @@ export default function MakerLayoutCanvas({
         <div
           className={`${
             imgBlock.pageBreak === "before"
-              ? "border-t-2 border-dashed border-[#E85D75]/50 pt-3 print:border-0 print:pt-0 print-break-before"
+              ? "border-t-2 border-dashed border-[#171717]/50 pt-3 print:border-0 print:pt-0 print-break-before"
               : ""
           }${
             imgBlock.pageBreak === "after" ? " print-break-after" : ""
           }`}
         >
           {imgBlock.pageBreak === "before" ? (
-            <p className="no-print mb-1 text-center text-[10px] font-medium uppercase tracking-wide text-[#E85D75]">
+            <p className="no-print mb-1 text-center text-[10px] font-medium uppercase tracking-wide text-[#171717]">
               Page break before
             </p>
           ) : null}
@@ -1086,30 +1101,10 @@ export default function MakerLayoutCanvas({
             imageUrl={block.imageUrl}
             selected={selected}
             fit={imgFit}
-            posX={block.type === "image" ? block.posX ?? 50 : 50}
-            posY={block.type === "image" ? block.posY ?? 50 : 50}
+            posX={block.posX ?? 50}
+            posY={block.posY ?? 50}
             onPositionChange={(x, y) => {
-              if (block.type === "image") {
-                updateBlock(block.id, { posX: x, posY: y });
-                return;
-              }
-              onBlocksChange((prev) =>
-                prev.map((b) =>
-                  b.id === block.id
-                    ? {
-                        id: b.id,
-                        type: "image" as const,
-                        imageUrl: block.imageUrl,
-                        size: "full" as const,
-                        heightLevel: 2 as const,
-                        pageBreak: "none" as const,
-                        fit: "contain" as const,
-                        posX: x,
-                        posY: y,
-                      }
-                    : b
-                )
-              );
+              updateBlock(block.id, { posX: x, posY: y });
             }}
             onSelect={() => setSelectedId(block.id)}
             onPick={(f) => {
@@ -1118,17 +1113,13 @@ export default function MakerLayoutCanvas({
               }
               updateBlock(block.id, { imageUrl: pickFileUrl(f) });
             }}
-            className={`w-full rounded-md ${
-              block.type === "image"
-                ? IMAGE_HEIGHT[block.heightLevel]
-                : IMAGE_HEIGHT[2]
-            }`}
+            className={`w-full rounded-md ${IMAGE_HEIGHT[block.heightLevel]}`}
             toolbar={(openPicker) => (
               <ImageToolbar
-                size={block.type === "image" ? block.size : "full"}
-                pageBreak={block.type === "image" ? block.pageBreak : "none"}
+                size={block.size}
+                pageBreak={block.pageBreak}
                 fit={imgFit}
-                posX={block.type === "image" ? block.posX ?? 50 : 50}
+                posX={block.posX ?? 50}
                 canIncrease={canIncrease}
                 canDecrease={canDecrease}
                 canUp={index > 0}
@@ -1136,99 +1127,18 @@ export default function MakerLayoutCanvas({
                 onMoveUp={() => moveBlock(index, index - 1)}
                 onMoveDown={() => moveBlock(index, index + 1)}
                 onAlign={(x, y) => {
-                  if (block.type === "image") {
-                    updateBlock(block.id, { posX: x, posY: y });
-                    return;
-                  }
-                  onBlocksChange((prev) =>
-                    prev.map((b) =>
-                      b.id === block.id
-                        ? {
-                            id: b.id,
-                            type: "image" as const,
-                            imageUrl: block.imageUrl,
-                            size: "full" as const,
-                            heightLevel: 2 as const,
-                            pageBreak: "none" as const,
-                            fit: "contain" as const,
-                            posX: x,
-                            posY: y,
-                          }
-                        : b
-                    )
-                  );
+                  updateBlock(block.id, { posX: x, posY: y });
                 }}
                 onFit={(nextFit) => {
-                  if (block.type === "image") {
-                    updateBlock(block.id, { fit: nextFit });
-                    return;
-                  }
-                  onBlocksChange((prev) =>
-                    prev.map((b) =>
-                      b.id === block.id
-                        ? {
-                            id: b.id,
-                            type: "image" as const,
-                            imageUrl: block.imageUrl,
-                            size: "full" as const,
-                            heightLevel: 2 as const,
-                            pageBreak: "none" as const,
-                            fit: nextFit,
-                            posX: 50,
-                            posY: 50,
-                          }
-                        : b
-                    )
-                  );
+                  updateBlock(block.id, { fit: nextFit });
                 }}
                 onIncrease={() => {
-                  if (block.type !== "image") {
-                    onBlocksChange((prev) =>
-                      prev.map((b) =>
-                        b.id === block.id
-                          ? {
-                              id: b.id,
-                              type: "image" as const,
-                              imageUrl: block.imageUrl,
-                              size: "full" as const,
-                              heightLevel: 3 as const,
-                              pageBreak: "none" as const,
-                              fit: "contain" as const,
-                              posX: 50,
-                              posY: 50,
-                            }
-                          : b
-                      )
-                    );
-                    return;
-                  }
                   updateBlock(block.id, increaseImageSize(block));
                 }}
                 onDecrease={() => {
-                  if (block.type !== "image") return;
                   updateBlock(block.id, decreaseImageSize(block));
                 }}
                 onPageBreak={(mode) => {
-                  if (block.type !== "image") {
-                    onBlocksChange((prev) =>
-                      prev.map((b) =>
-                        b.id === block.id
-                          ? {
-                              id: b.id,
-                              type: "image" as const,
-                              imageUrl: block.imageUrl,
-                              size: "full" as const,
-                              heightLevel: 2 as const,
-                              pageBreak: mode,
-                              fit: "contain" as const,
-                              posX: 50,
-                              posY: 50,
-                            }
-                          : b
-                      )
-                    );
-                    return;
-                  }
                   updateBlock(block.id, { pageBreak: mode });
                 }}
                 onReplace={openPicker}
@@ -1236,12 +1146,12 @@ export default function MakerLayoutCanvas({
               />
             )}
           />
-          {(block.type === "image" ? block.pageBreak : "none") === "after" ? (
-            <p className="no-print mt-2 text-center text-[10px] font-medium uppercase tracking-wide text-[#E85D75]">
+          {block.pageBreak === "after" ? (
+            <p className="no-print mt-2 text-center text-[10px] font-medium uppercase tracking-wide text-[#171717]">
               Page break after
             </p>
           ) : null}
-          {(block.type === "image" ? block.pageBreak : "none") === "avoid" ? (
+          {block.pageBreak === "avoid" ? (
             <p className="no-print mt-1 text-center text-[10px] text-gray-400">
               Avoid page split
             </p>
@@ -1250,27 +1160,41 @@ export default function MakerLayoutCanvas({
       );
     } else if (block.type === "detailsRow") {
       body = (
-        <div className="relative z-10 grid grid-cols-1 gap-3 bg-white sm:grid-cols-2">
-          <MakerRichTextEditor
-            inline
-            dragHandle
-            value={block.companyHtml}
-            onChange={(html) => updateBlock(block.id, { companyHtml: html })}
-            onRemove={() => removeBlock(block.id)}
-            onFocusChange={(f) => {
-              if (f) setSelectedId(block.id);
-            }}
-          />
-          <MakerRichTextEditor
-            inline
-            dragHandle
-            value={block.preparedHtml}
-            onChange={(html) => updateBlock(block.id, { preparedHtml: html })}
-            onRemove={() => removeBlock(block.id)}
-            onFocusChange={(f) => {
-              if (f) setSelectedId(block.id);
-            }}
-          />
+        <div className="quotation-details-card relative z-10 overflow-hidden rounded-md border border-neutral-900 bg-white">
+          <div className="grid grid-cols-1 sm:grid-cols-2 sm:gap-0">
+            <div className="quotation-details-col min-w-0 border-b border-neutral-900 px-4 py-4 sm:border-b-0 sm:border-r sm:pr-5">
+              <p className="quotation-details-label mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500">
+                From
+              </p>
+              <MakerRichTextEditor
+                inline
+                dragHandle
+                className="quotation-details-editor"
+                value={block.companyHtml}
+                onChange={(html) => updateBlock(block.id, { companyHtml: html })}
+                onRemove={() => removeBlock(block.id)}
+                onFocusChange={(f) => {
+                  if (f) setSelectedId(block.id);
+                }}
+              />
+            </div>
+            <div className="quotation-details-col min-w-0 px-4 py-4 sm:pl-5">
+              <p className="quotation-details-label mb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-neutral-500">
+                Prepared for
+              </p>
+              <MakerRichTextEditor
+                inline
+                dragHandle
+                className="quotation-details-editor"
+                value={block.preparedHtml}
+                onChange={(html) => updateBlock(block.id, { preparedHtml: html })}
+                onRemove={() => removeBlock(block.id)}
+                onFocusChange={(f) => {
+                  if (f) setSelectedId(block.id);
+                }}
+              />
+            </div>
+          </div>
         </div>
       );
     } else if (block.type === "company") {
@@ -1301,125 +1225,137 @@ export default function MakerLayoutCanvas({
       );
     } else if (block.type === "heading") {
       body = (
-        <input
-          value={block.text}
-          onChange={(e) => updateBlock(block.id, { text: e.target.value })}
-          className="w-full border-0 bg-transparent text-center font-serif text-2xl font-semibold outline-none"
-          style={{ color: accent }}
-        />
+        <div className="quotation-heading-wrap py-2">
+          <input
+            value={block.text}
+            onChange={(e) => updateBlock(block.id, { text: e.target.value })}
+            className="quotation-heading w-full border-0 bg-transparent text-center text-[22px] font-semibold tracking-[0.08em] outline-none"
+            style={{ color: accent, fontFamily: "Outfit, system-ui, sans-serif" }}
+          />
+          <div className="mx-auto mt-2 h-px w-16 bg-neutral-900" />
+        </div>
       );
     } else if (block.type === "items") {
       body = (
-        <div className="quotation-items-table overflow-hidden rounded-md border border-gray-900">
+        <div className="quotation-section quotation-items-table overflow-hidden rounded-sm border border-neutral-900">
           <table className="w-full border-collapse text-left text-sm">
-            <thead className="text-xs font-medium text-gray-900">
-              <tr>
-                <th className="border border-gray-900 px-3 py-2">S.No</th>
-                <th className="border border-gray-900 px-3 py-2">Description</th>
-                <th className="border border-gray-900 px-3 py-2 text-center">Image</th>
-                <th className="border border-gray-900 px-3 py-2">UOM</th>
-                <th className="border border-gray-900 px-3 py-2">USP</th>
-                <th className="border border-gray-900 px-3 py-2">QTY</th>
-                <th className="border border-gray-900 px-3 py-2 text-right">
+            <thead>
+              <tr className="bg-neutral-900 text-[11px] font-semibold uppercase tracking-wide text-white">
+                <th className="border border-neutral-900 px-3 py-2.5">S.No</th>
+                <th className="border border-neutral-900 px-3 py-2.5">Description</th>
+                <th className="border border-neutral-900 px-3 py-2.5 text-center">Image</th>
+                <th className="border border-neutral-900 px-3 py-2.5">UOM</th>
+                <th className="border border-neutral-900 px-3 py-2.5">USP</th>
+                <th className="border border-neutral-900 px-3 py-2.5">QTY</th>
+                <th className="border border-neutral-900 px-3 py-2.5 text-right">
                   Price
                 </th>
               </tr>
             </thead>
             <tbody>
               {items.map((item, idx) => (
-                <tr key={item.id}>
-                  <td className="border border-gray-900 px-3 py-2 text-gray-600">
+                <tr
+                  key={item.id}
+                  className={idx % 2 === 0 ? "bg-white" : "bg-neutral-50"}
+                >
+                  <td className="border border-neutral-300 px-3 py-2.5 text-neutral-600">
                     {idx + 1}
                   </td>
-                  <td className="border border-gray-900 px-3 py-2 font-medium">
+                  <td className="border border-neutral-300 px-3 py-2.5 font-medium text-neutral-900">
                     {item.name || item.description || "Item"}
                   </td>
-                  <td className="w-[340px] border border-gray-900 p-2 text-center align-middle">
+                  <td className="w-[140px] border border-neutral-300 p-2 text-center align-middle">
                     {item.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
                       <img
                         src={designAssetUrl(item.imageUrl)}
                         alt={item.name || item.description || "Item"}
-                        className="quotation-item-image mx-auto h-80 w-80 rounded-md object-contain"
+                        className="quotation-item-image mx-auto h-28 w-28 rounded object-contain"
                       />
                     ) : (
-                      <span className="text-gray-400">—</span>
+                      <span className="text-neutral-400">—</span>
                     )}
                   </td>
-                  <td className="border border-gray-900 px-3 py-2">
+                  <td className="border border-neutral-300 px-3 py-2.5">
                     {item.uom}
                   </td>
-                  <td className="border border-gray-900 px-3 py-2">
+                  <td className="border border-neutral-300 px-3 py-2.5">
                     ₹ {item.unitPrice.toLocaleString("en-IN")}
                   </td>
-                  <td className="border border-gray-900 px-3 py-2">
+                  <td className="border border-neutral-300 px-3 py-2.5">
                     {item.qty}
                   </td>
-                  <td className="border border-gray-900 px-3 py-2 text-right font-medium">
+                  <td className="border border-neutral-300 px-3 py-2.5 text-right font-semibold">
                     ₹ {(item.qty * item.unitPrice).toLocaleString("en-IN")}
                   </td>
                 </tr>
               ))}
+              {items.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="border border-neutral-300 px-3 py-8 text-center text-sm text-neutral-400"
+                  >
+                    No items yet
+                  </td>
+                </tr>
+              ) : null}
             </tbody>
           </table>
         </div>
       );
     } else if (block.type === "summary") {
       body = (
-        <div className="quotation-summary-table">
-          <h3
-            className="mb-2 font-serif text-base font-semibold"
-            style={{ color: accent }}
-          >
+        <div className="quotation-section quotation-summary-table">
+          <h3 className="quotation-section-title mb-2 text-sm font-semibold uppercase tracking-[0.12em] text-neutral-900">
             Summary
           </h3>
-          <div className="overflow-hidden rounded-md border border-gray-900">
+          <div className="overflow-hidden rounded-sm border border-neutral-900">
             <table className="w-full border-collapse text-left text-sm">
-              <thead className="text-xs font-medium text-gray-900">
-                <tr>
-                  <th className="border border-gray-900 px-3 py-2">S.No</th>
-                  <th className="border border-gray-900 px-3 py-2">Name</th>
-                  <th className="border border-gray-900 px-3 py-2">Quantity</th>
-                  <th className="border border-gray-900 px-3 py-2">Price</th>
-                  <th className="border border-gray-900 px-3 py-2">Discount</th>
-                  <th className="border border-gray-900 px-3 py-2 text-right">
+              <thead>
+                <tr className="bg-neutral-900 text-[11px] font-semibold uppercase tracking-wide text-white">
+                  <th className="border border-neutral-900 px-3 py-2.5">S.No</th>
+                  <th className="border border-neutral-900 px-3 py-2.5">Name</th>
+                  <th className="border border-neutral-900 px-3 py-2.5">Quantity</th>
+                  <th className="border border-neutral-900 px-3 py-2.5">Price</th>
+                  <th className="border border-neutral-900 px-3 py-2.5">Discount</th>
+                  <th className="border border-neutral-900 px-3 py-2.5 text-right">
                     Total
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((item, idx) => (
-                  <tr key={item.id}>
-                    <td className="border border-gray-900 px-3 py-2 text-gray-600">
+                  <tr
+                    key={item.id}
+                    className={idx % 2 === 0 ? "bg-white" : "bg-neutral-50"}
+                  >
+                    <td className="border border-neutral-300 px-3 py-2 text-neutral-600">
                       {idx + 1}
                     </td>
-                    <td className="border border-gray-900 px-3 py-2">
+                    <td className="border border-neutral-300 px-3 py-2">
                       {item.name || item.description || "Item"}
                     </td>
-                    <td className="border border-gray-900 px-3 py-2">
+                    <td className="border border-neutral-300 px-3 py-2">
                       {item.qty}
                     </td>
-                    <td className="border border-gray-900 px-3 py-2">
+                    <td className="border border-neutral-300 px-3 py-2">
                       ₹ {item.unitPrice.toLocaleString("en-IN")}
                     </td>
-                    <td className="border border-gray-900 px-3 py-2">—</td>
-                    <td className="border border-gray-900 px-3 py-2 text-right">
+                    <td className="border border-neutral-300 px-3 py-2">—</td>
+                    <td className="border border-neutral-300 px-3 py-2 text-right">
                       ₹ {(item.qty * item.unitPrice).toLocaleString("en-IN")}
                     </td>
                   </tr>
                 ))}
-                <tr>
+                <tr className="bg-neutral-100">
                   <td
                     colSpan={5}
-                    className="border border-gray-900 px-3 py-2 text-right font-semibold"
-                    style={{ color: accent }}
+                    className="border border-neutral-300 px-3 py-2.5 text-right font-semibold text-neutral-900"
                   >
                     Final Total
                   </td>
-                  <td
-                    className="border border-gray-900 px-3 py-2 text-right font-semibold"
-                    style={{ color: accent }}
-                  >
+                  <td className="border border-neutral-300 px-3 py-2.5 text-right font-semibold text-neutral-900">
                     ₹ {Math.round(itemsTotal).toLocaleString("en-IN")}
                   </td>
                 </tr>
@@ -1454,43 +1390,40 @@ export default function MakerLayoutCanvas({
         );
       };
       body = (
-        <div className="rounded-lg border border-gray-200">
-          <h3
-            className="px-3 pt-3 font-serif text-base font-semibold"
-            style={{ color: accent }}
-          >
+        <div className="quotation-section quotation-payment-plan overflow-hidden rounded-sm border border-neutral-900">
+          <h3 className="quotation-section-title border-b border-neutral-200 px-3.5 pt-3.5 pb-2.5 text-sm font-semibold uppercase tracking-[0.12em] text-neutral-900">
             Payment Plan
           </h3>
-          <p className="px-3 text-[11px] text-gray-500">
+          <p className="no-print px-3.5 pt-2.5 text-[11px] text-neutral-500">
             Quotation total ₹ {Math.round(itemsTotal).toLocaleString("en-IN")} —
             enter % to auto-fill payable amount.
           </p>
-          <div className="overflow-x-auto px-2 pb-3 pt-2">
-            <table className="w-full min-w-[560px] text-left text-sm">
+          <div className="overflow-x-auto px-3 pb-3.5 pt-2.5">
+            <table className="w-full min-w-[560px] border-collapse text-left text-sm">
               <thead>
-                <tr className="border-b border-gray-200 text-xs text-gray-500">
-                  <th className="px-2 py-2">S.No</th>
-                  <th className="px-2 py-2">Milestone</th>
-                  <th className="px-2 py-2">Description</th>
-                  <th className="px-2 py-2">Percent</th>
-                  <th className="px-2 py-2">Payable</th>
-                  <th className="no-print w-10 px-1 py-2" aria-label="Remove" />
+                <tr className="bg-neutral-900 text-[11px] font-semibold uppercase tracking-wide text-white">
+                  <th className="border border-neutral-900 px-3 py-2.5 align-middle">S.No</th>
+                  <th className="border border-neutral-900 px-3 py-2.5 align-middle">Milestone</th>
+                  <th className="border border-neutral-900 px-3 py-2.5 align-middle">Description</th>
+                  <th className="border border-neutral-900 px-3 py-2.5 align-middle">Percent</th>
+                  <th className="border border-neutral-900 px-3 py-2.5 align-middle">Payable</th>
+                  <th className="no-print w-10 border border-neutral-900 px-2 py-2.5" aria-label="Remove" />
                 </tr>
               </thead>
               <tbody>
                 {computedRows.map((row, idx) => (
                   <tr key={row.id} className="border-b border-gray-100">
-                    <td className="px-2 py-1.5 text-gray-500">{idx + 1}</td>
-                    <td className="px-1 py-1">
+                    <td className="px-3 py-2.5 align-middle text-gray-500">{idx + 1}</td>
+                    <td className="px-2 py-2 align-middle">
                       <input
                         value={row.milestone}
                         onChange={(e) =>
                           updatePaymentRow(row.id, { milestone: e.target.value })
                         }
-                        className="h-8 w-full rounded border border-transparent px-1.5 hover:border-gray-200 focus:border-[#E85D75] focus:outline-hidden"
+                        className="h-9 w-full rounded border border-transparent px-2 hover:border-gray-200 focus:border-[#171717] focus:outline-hidden"
                       />
                     </td>
-                    <td className="px-1 py-1">
+                    <td className="px-2 py-2 align-middle">
                       <input
                         value={row.description}
                         onChange={(e) =>
@@ -1498,10 +1431,10 @@ export default function MakerLayoutCanvas({
                             description: e.target.value,
                           })
                         }
-                        className="h-8 w-full rounded border border-transparent px-1.5 hover:border-gray-200 focus:border-[#E85D75] focus:outline-hidden"
+                        className="h-9 w-full rounded border border-transparent px-2 hover:border-gray-200 focus:border-[#171717] focus:outline-hidden"
                       />
                     </td>
-                    <td className="px-1 py-1">
+                    <td className="px-2 py-2 align-middle">
                       <input
                         type="number"
                         min="0"
@@ -1515,10 +1448,10 @@ export default function MakerLayoutCanvas({
                           );
                           updatePaymentRow(row.id, { percent, amount });
                         }}
-                        className="h-8 w-full rounded border border-transparent px-1.5 hover:border-gray-200 focus:border-[#E85D75] focus:outline-hidden"
+                        className="h-9 w-full rounded border border-transparent px-2 hover:border-gray-200 focus:border-[#171717] focus:outline-hidden"
                       />
                     </td>
-                    <td className="px-1 py-1">
+                    <td className="px-2 py-2 align-middle">
                       <input
                         type="number"
                         min="0"
@@ -1531,10 +1464,10 @@ export default function MakerLayoutCanvas({
                           );
                           updatePaymentRow(row.id, { percent, amount });
                         }}
-                        className="h-8 w-full rounded border border-transparent px-1.5 hover:border-gray-200 focus:border-[#E85D75] focus:outline-hidden"
+                        className="h-9 w-full rounded border border-transparent px-2 hover:border-gray-200 focus:border-[#171717] focus:outline-hidden"
                       />
                     </td>
-                    <td className="no-print px-1 py-1 text-center">
+                    <td className="no-print px-2 py-2 text-center align-middle">
                       <button
                         type="button"
                         title={
@@ -1548,7 +1481,7 @@ export default function MakerLayoutCanvas({
                             current.filter((r) => r.id !== row.id)
                           )
                         }
-                        className="inline-flex h-8 w-8 items-center justify-center rounded text-[#E85D75] hover:bg-[#E85D75]/10 disabled:cursor-not-allowed disabled:opacity-30"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded text-[#171717] hover:bg-[#171717]/10 disabled:cursor-not-allowed disabled:opacity-30"
                         aria-label="Remove milestone"
                       >
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none">
@@ -1565,33 +1498,33 @@ export default function MakerLayoutCanvas({
                   </tr>
                 ))}
                 <tr>
-                  <td colSpan={3} className="px-2 py-2 text-right font-medium">
+                  <td colSpan={3} className="px-3 py-2.5 text-right align-middle font-medium">
                     Allocated
                   </td>
-                  <td className="px-2 py-2 font-semibold" style={{ color: accent }}>
+                  <td className="px-3 py-2.5 align-middle font-semibold" style={{ color: accent }}>
                     {pct}%
                   </td>
-                  <td className="px-2 py-2 font-semibold">
+                  <td className="px-3 py-2.5 align-middle font-semibold">
                     ₹ {amt.toLocaleString("en-IN")}
                   </td>
                   <td className="no-print" />
                 </tr>
                 <tr>
-                  <td colSpan={3} className="px-2 py-1.5 text-right text-gray-600">
+                  <td colSpan={3} className="px-3 py-2.5 text-right align-middle text-gray-600">
                     Remaining
                   </td>
-                  <td className="px-2 py-1.5 text-gray-700">{remainingPct}%</td>
-                  <td className="px-2 py-1.5 text-gray-700">
+                  <td className="px-3 py-2.5 align-middle text-gray-700">{remainingPct}%</td>
+                  <td className="px-3 py-2.5 align-middle text-gray-700">
                     ₹ {remainingAmt.toLocaleString("en-IN")}
                   </td>
                   <td className="no-print" />
                 </tr>
                 <tr>
-                  <td colSpan={3} className="px-2 py-2 text-right font-medium">
+                  <td colSpan={3} className="px-3 py-2.5 text-right align-middle font-medium">
                     Quotation total
                   </td>
-                  <td className="px-2 py-2 font-semibold">100%</td>
-                  <td className="px-2 py-2 font-semibold" style={{ color: accent }}>
+                  <td className="px-3 py-2.5 align-middle font-semibold">100%</td>
+                  <td className="px-3 py-2.5 align-middle font-semibold" style={{ color: accent }}>
                     ₹ {Math.round(itemsTotal).toLocaleString("en-IN")}
                   </td>
                   <td className="no-print" />
@@ -1624,7 +1557,7 @@ export default function MakerLayoutCanvas({
               {remainingPct > 0 ? (
                 <button
                   type="button"
-                  className="rounded-full border border-[#E85D75]/30 bg-[#E85D75]/5 px-3 py-1 text-xs text-[#E85D75] shadow"
+                  className="rounded-full border border-[#171717]/30 bg-[#171717]/5 px-3 py-1 text-xs text-[#171717] shadow"
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -1649,10 +1582,12 @@ export default function MakerLayoutCanvas({
       );
     } else if (block.type === "richtext") {
       const isBank = block.title.toLowerCase().includes("bank");
+      const isTerms = block.title.toLowerCase().includes("terms");
       body = (
         <MakerRichTextEditor
           title={block.title}
           value={block.html}
+          className={isTerms ? "quotation-terms" : isBank ? "quotation-bank-details" : ""}
           qrImageUrl={isBank ? block.qrImageUrl : undefined}
           onQrChange={
             isBank
@@ -1675,30 +1610,41 @@ export default function MakerLayoutCanvas({
       body = (
         <div className="print-page-break print:min-h-0">
           <div className="no-print flex items-center gap-3 py-2">
-            <div className="h-px flex-1 border-t border-dashed border-[#E85D75]/60" />
-            <span className="text-xs font-medium uppercase tracking-wide text-[#E85D75]">
+            <div className="h-px flex-1 border-t border-dashed border-[#171717]/60" />
+            <span className="text-xs font-medium uppercase tracking-wide text-[#171717]">
               Page break
             </span>
-            <div className="h-px flex-1 border-t border-dashed border-[#E85D75]/60" />
+            <div className="h-px flex-1 border-t border-dashed border-[#171717]/60" />
           </div>
         </div>
       );
     }
 
-    const isImageBlock = block.type === "banner" || block.type === "image";
+    const isImageBlock = block.type === "image";
     const isHalfImage = block.type === "image" && block.size === "half";
     const widthClass = isHalfImage
       ? "w-full sm:w-[calc(50%-0.375rem)]"
       : "w-full";
     const hideWhenEmpty =
       isImageBlock && !("imageUrl" in block && block.imageUrl);
+    // Never show a standalone brand-logo image block — logo lives in the banner only
+    const hideLogoDupe =
+      isImageBlock &&
+      "imageUrl" in block &&
+      isBrandLogoUrl(block.imageUrl);
 
     return (
       <div
         key={block.id}
-        className={`${widthClass} mb-4 ${hideWhenEmpty ? "print:hidden" : ""} ${
+        className={`${widthClass} mb-4 ${
+          hideLogoDupe
+            ? "maker-logo-dupe hidden print:hidden"
+            : hideWhenEmpty
+              ? "print:hidden"
+              : ""
+        } ${
           dragOverId === block.id
-            ? "outline outline-2 outline-dashed outline-[#E85D75]"
+            ? "outline outline-2 outline-dashed outline-[#171717]"
             : ""
         }`}
         draggable={false}
@@ -1770,6 +1716,30 @@ export default function MakerLayoutCanvas({
         </p>
       ) : null}
 
+      {/* Document end footer */}
+      <footer className="quotation-doc-footer mt-8 border-t-2 border-neutral-900 pt-4">
+        <p className="text-center text-sm font-semibold tracking-[0.14em] text-neutral-900">
+          Thank you for choosing Santoshi Interiors
+        </p>
+        <p className="mt-1.5 text-center text-[11px] leading-relaxed text-neutral-600">
+          Mes Junction, Vidhyanagar Colony, Sancoale, Goa 403726
+          <span className="mx-1.5 text-neutral-400">·</span>
+          9766195560
+          <span className="mx-1.5 text-neutral-400">·</span>
+          santoshisalessouthgoa@gmail.com
+        </p>
+        <p className="mt-1 text-center text-[10px] uppercase tracking-[0.2em] text-neutral-500">
+          Design · Build · Inspire
+        </p>
+      </footer>
+
+      {/* Repeating page footer (PDF / print only) */}
+      <div className="quotation-print-page-footer hidden" aria-hidden>
+        <span>Santoshi Interiors</span>
+        <span>www.santoshiinteriors.in</span>
+        <span>9766195560</span>
+      </div>
+
       {selectedIndex >= 0 ? (
         <p className="no-print mt-2 text-center text-[11px] text-gray-400">
           Section {selectedIndex + 1} of {blocks.length} — use ↑ ↓ or drag to
@@ -1778,6 +1748,91 @@ export default function MakerLayoutCanvas({
       ) : null}
     </div>
   );
+}
+
+const LEGACY_BANNER_HEROES = new Set([
+  "",
+  "/images/casual/hero-living-room.jpg",
+  "/images/casual/hero-banner.jpg",
+  "/images/casual/quotation-banner-hero.jpg",
+]);
+
+function isBrandLogoUrl(url?: string) {
+  const u = (url || "").trim().toLowerCase();
+  if (!u) return false;
+  return (
+    u.includes("santoshi-interiors") ||
+    u.includes("santoshi-mark") ||
+    u.endsWith("/images/logo/santoshi-interiors.jpg")
+  );
+}
+
+/**
+ * Drop every image block above the company/details section.
+ * Old layouts put the logo (or empty upload slots) there — logo belongs in the banner only.
+ */
+function stripStandaloneLogoImages(blocks: FlowBlock[]): FlowBlock[] {
+  let pastHeader = false;
+  return blocks.filter((b) => {
+    if (b.type === "banner") return true;
+    if (
+      b.type === "detailsRow" ||
+      b.type === "company" ||
+      b.type === "preparedFor" ||
+      b.type === "heading" ||
+      b.type === "items"
+    ) {
+      pastHeader = true;
+      return true;
+    }
+    if (pastHeader) return true;
+    // Anything image-like before details/heading is a leftover header/logo slot
+    if (b.type === "image") return false;
+    return true;
+  });
+}
+
+/** Prepend / refresh branded header; remove duplicate logo image areas; refresh stale terms. */
+export function ensureBrandBanner(blocks: FlowBlock[]): FlowBlock[] {
+  if (!blocks.length) return blocks;
+  let found = false;
+  const next = stripStandaloneLogoImages(
+    blocks.map((b) => {
+      if (b.type === "richtext" && b.title.toLowerCase().includes("terms")) {
+        if (isStaleTermsHtml(b.html)) {
+          return { ...b, title: "Terms And Conditions", html: DEFAULT_TERMS_HTML };
+        }
+        return b;
+      }
+      if (b.type !== "banner") return b;
+      found = true;
+      const url = unwrapFrontendPublicUrl(b.imageUrl) || (b.imageUrl || "").trim();
+      const logo = unwrapFrontendPublicUrl(b.logoUrl) || (b.logoUrl || "").trim();
+      const imageUrl =
+        !url || LEGACY_BANNER_HEROES.has(url) || url.includes("localhost:5000")
+          ? DEFAULT_BANNER_HERO
+          : url;
+      const logoUrl =
+        !logo || logo.includes("localhost:5000") ? BRAND_LOGO_URL : logo;
+      return { ...b, imageUrl, logoUrl };
+    })
+  );
+  if (found) {
+    return next.map((b) =>
+      b.type === "banner" && !b.logoUrl
+        ? { ...b, logoUrl: BRAND_LOGO_URL }
+        : b
+    );
+  }
+  return [
+    {
+      id: uid("blk-banner"),
+      type: "banner",
+      imageUrl: DEFAULT_BANNER_HERO,
+      logoUrl: BRAND_LOGO_URL,
+    },
+    ...next,
+  ];
 }
 
 export function createFlowBlock(
@@ -1804,14 +1859,9 @@ export function createFlowBlock(
     case "banner":
       return {
         id,
-        type: "image",
-        imageUrl: "",
-        size: "full",
-        heightLevel: 2,
-        pageBreak: "none",
-        fit: "contain",
-        posX: 50,
-        posY: 50,
+        type: "banner",
+        imageUrl: DEFAULT_BANNER_HERO,
+        logoUrl: BRAND_LOGO_URL,
       };
     case "image":
     case "imageHalf":

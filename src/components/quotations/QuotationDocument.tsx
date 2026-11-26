@@ -32,44 +32,65 @@ export default function QuotationDocument({ doc, compact = false }: Props) {
     <article
       className={`quotation-document mx-auto w-full max-w-[820px] bg-white text-gray-900 shadow-none ${pad}`}
     >
-      <header className="relative overflow-hidden rounded-sm">
-        <div className="bg-gradient-to-br from-brand-800 via-brand-600 to-brand-500 px-6 py-7 sm:px-8">
-          <div className="flex flex-col gap-5 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-md bg-brand-200 text-lg font-bold tracking-wide text-brand-800">
-                SI
-              </div>
-              <div>
-                <h1 className="text-2xl font-semibold tracking-tight text-white sm:text-[28px]">
-                  Santoshi Interior
-                </h1>
-                <p className="mt-0.5 text-sm text-white/70">
-                  Multi-store Interior Design &amp; Turnkey Solutions
-                </p>
-                <p className="mt-2 text-xs leading-relaxed text-white/55">
-                  Indore · Bhopal · Ujjain
-                  <br />
-                  +91 98765 00000 · quotes@santoshiinterior.com
-                </p>
-              </div>
-            </div>
-
-            <div className="rounded-md bg-white/10 px-4 py-3 text-left sm:min-w-[200px] sm:text-right backdrop-blur-sm">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-brand-200">
-                Quotation
-              </p>
-              <p className="mt-1 text-lg font-semibold text-white">{doc.id}</p>
-              <p className="text-xs text-white/65">Version {doc.version}</p>
-              <p className="mt-2 text-xs text-white/65">
-                Date: {formatDate(doc.createdAt)}
-              </p>
-              <p className="text-xs text-white/65">
-                Valid till: {formatDate(doc.validTill)}
+      <header
+        className="quotation-brand-banner relative mb-2 overflow-hidden rounded-2xl"
+        style={{
+          boxShadow:
+            "0 12px 32px rgba(20,16,12,0.16), inset 0 0 0 1px rgba(196,165,116,0.4)",
+        }}
+      >
+        <div
+          className="quotation-brand-banner-inner relative w-full overflow-hidden bg-black"
+          style={{ height: 176 }}
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            className="quotation-brand-banner-hero absolute inset-0 h-full w-full object-cover object-center"
+            src="/images/casual/quotation-banner-hero-v2.jpg"
+            alt=""
+          />
+          <div
+            className="quotation-brand-banner-lockup absolute inset-y-0 left-0 z-[2] flex flex-col items-start justify-center gap-2.5"
+            style={{ width: "42%", paddingLeft: 22, paddingRight: 12 }}
+          >
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              className="quotation-brand-banner-logo object-contain object-left"
+              src="/images/logo/santoshi-interiors.jpg"
+              alt="Santoshi Interiors"
+              style={{ height: 92, width: "auto", maxWidth: 280 }}
+            />
+            <div
+              className="quotation-brand-banner-tagline flex items-center gap-2.5"
+              style={{ paddingLeft: 2 }}
+            >
+              <span
+                className="quotation-brand-banner-rule shrink-0"
+                style={{
+                  display: "block",
+                  width: 24,
+                  height: 1,
+                  backgroundColor: "#c4a574",
+                }}
+              />
+              <p
+                className="m-0 font-semibold uppercase text-white/85"
+                style={{ fontSize: 8, letterSpacing: "0.36em" }}
+              >
+                Design · Build · Inspire
               </p>
             </div>
           </div>
+          <div className="absolute bottom-3 right-3 z-[5] rounded-lg bg-black/55 px-3 py-1.5 text-right backdrop-blur-sm">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.14em] text-[#c4a574]">
+              Quotation
+            </p>
+            <p className="text-sm font-semibold text-white">{doc.id}</p>
+            <p className="text-[10px] text-white/70">
+              {formatDate(doc.createdAt)} · v{doc.version}
+            </p>
+          </div>
         </div>
-        <div className="h-1.5 w-full bg-brand-300" />
       </header>
 
       <section className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2">

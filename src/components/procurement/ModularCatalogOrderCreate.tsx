@@ -6,18 +6,24 @@ import React, { useEffect, useMemo, useState } from "react";
 import DatePickerField from "@/components/form/DatePickerField";
 import { toastError, toastSuccess, toastWarning } from "@/components/ui/toast/ToastHost";
 import {
-  modularCatalogsApi,
-  type ModularCatalog,
-  type ModularCatalogItem,
-  type ModularSeries,
-  type ModularSizeItem,
-} from "@/services/crmApi";
+  normalizeCatalogSettings,
+  type CatalogItem,
+  type CatalogRecord,
+} from "@/lib/quotationCatalogDefaults";
+import { modularCatalogsApi, quotationCatalogsApi } from "@/services/crmApi";
 
 const fieldClass =
   "h-11 w-full rounded-xl border border-[#eadfcf] bg-[#fdfbf7] px-3.5 text-sm text-[#1c1610] outline-none placeholder:text-[#b3a594] focus:border-[#c4a574] focus:ring-4 focus:ring-[#c4a574]/15 dark:border-[#3a342c] dark:bg-[#1a1714] dark:text-[#f3ece2]";
-const labelClass = "mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8a7b68]";
+const labelClass =
+  "mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8a7b68]";
 
-type Line = ModularSizeItem & {
+type Line = {
+  id: string;
+  name: string;
+  code: string;
+  uom: string;
+  vendorId?: string | null;
+  vendorName?: string;
   selected: boolean;
   qtyStr: string;
   amountStr: string;
@@ -27,53 +33,55 @@ function money(value?: number | null) {
   return `₹ ${Number(value || 0).toLocaleString("en-IN")}`;
 }
 
+function toLine(item: CatalogItem): Line {
+  return {
+    id: item.id,
+    name: item.name || "Untitled",
+    code: item.sku || item.code || "",
+    uom: item.uom || item.unit || "NOS",
+    vendorId: item.vendorId || null,
+    vendorName: item.vendorName || "",
+    selected: true,
+    qtyStr: "1",
+    amountStr: item.price ? String(item.price) : "",
+  };
+}
+
 export default function ModularCatalogOrderCreate() {
   const router = useRouter();
-  const [series, setSeries] = useState<ModularSeries[]>([]);
-  const [seriesId, setSeriesId] = useState("");
+  const [catalogs, setCatalogs] = useState<CatalogRecord[]>([]);
   const [catalogId, setCatalogId] = useState("");
-  const [sizeId, setSizeId] = useState("");
   const [deliveryDate, setDeliveryDate] = useState("");
   const [lines, setLines] = useState<Line[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    modularCatalogsApi
-      .tree()
-      .then((tree) => setSeries(tree.series || []))
-      .catch((err) => toastError(err instanceof Error ? err.message : "Failed to load catalog"))
+    quotationCatalogsApi
+      .getBundle()
+      .then((bundle) => {
+        const normalized = normalizeCatalogSettings(bundle, { useDefaults: false });
+        setCatalogs(normalized.catalogs || []);
+      })
+      .catch((err) =>
+        toastError(err instanceof Error ? err.message : "Failed to load quotation catalogs")
+      )
       .finally(() => setLoading(false));
   }, []);
 
-  const catalogs = useMemo(() => {
-    const row = series.find((s) => s.id === seriesId);
-    return (row?.catalogs || []) as ModularCatalog[];
-  }, [series, seriesId]);
-
-  const sizes = useMemo(() => {
-    const row = catalogs.find((c) => c.id === catalogId);
-    return (row?.items || []) as ModularCatalogItem[];
-  }, [catalogs, catalogId]);
-
-  const size = sizes.find((s) => s.id === sizeId) || null;
-  const catalog = catalogs.find((c) => c.id === catalogId) || null;
-  const seriesRow = series.find((s) => s.id === seriesId) || null;
+  const catalog = useMemo(
+    () => catalogs.find((c) => c.id === catalogId) || null,
+    [catalogs, catalogId]
+  );
 
   useEffect(() => {
-    if (!size) {
+    if (!catalog) {
       setLines([]);
       return;
     }
-    setLines(
-      (size.parts || []).map((part) => ({
-        ...part,
-        selected: true,
-        qtyStr: String(part.qty || 1),
-        amountStr: part.amount ? String(part.amount) : "",
-      }))
-    );
-  }, [sizeId]);
+    const items = Array.isArray(catalog.catalogItems) ? catalog.catalogItems : [];
+    setLines(items.map(toLine));
+  }, [catalogId, catalog]);
 
   const selected = lines.filter((row) => row.selected && row.name.trim());
   const total = selected.reduce(
@@ -86,8 +94,8 @@ export default function ModularCatalogOrderCreate() {
   };
 
   const create = async () => {
-    if (!catalog || !size) {
-      toastWarning("Select series, catalogue, and size.");
+    if (!catalog) {
+      toastWarning("Select a quotation catalogue.");
       return;
     }
     if (!selected.length) {
@@ -96,14 +104,15 @@ export default function ModularCatalogOrderCreate() {
     }
     setSaving(true);
     try {
+      const model = (catalog.model || "").trim();
       const created = await modularCatalogsApi.createCollection({
-        title: `${catalog.name} · ${size.code || size.name}`,
-        seriesName: seriesRow?.name || "",
+        title: model ? `${catalog.name} · ${model}` : catalog.name,
+        seriesName: model,
         catalogName: catalog.name,
-        sizeName: size.code || size.name,
-        seriesId,
-        catalogId,
-        sizeId,
+        sizeName: `${selected.length} item(s)`,
+        seriesId: null,
+        catalogId: catalog.id,
+        sizeId: null,
         deliveryDate: deliveryDate || null,
         items: selected.map((item) => ({
           name: item.name.trim(),
@@ -111,6 +120,7 @@ export default function ModularCatalogOrderCreate() {
           qty: Number(item.qtyStr) || 1,
           uom: item.uom || "NOS",
           amount: Number(item.amountStr) || 0,
+          vendorId: item.vendorId || null,
         })),
       });
       toastSuccess("Order collection saved.");
@@ -130,7 +140,7 @@ export default function ModularCatalogOrderCreate() {
             href="/operations/procurement/modular-catalog"
             className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#c4a574] hover:underline"
           >
-            ← Modular Catalog Order
+            ← Catalog Order
           </Link>
           <h1
             className="mt-2 font-serif text-[1.7rem] leading-tight text-[#1c1610] dark:text-[#f3ece2]"
@@ -139,7 +149,7 @@ export default function ModularCatalogOrderCreate() {
             Create order collection
           </h1>
           <p className="mt-1 text-sm text-[#8a7b68]">
-            Collect catalog items first. Project and vendor are chosen on the collection.
+            Pick items from a quotation catalogue. Project and vendor can be set on the collection.
           </p>
         </div>
         <button
@@ -154,68 +164,26 @@ export default function ModularCatalogOrderCreate() {
 
       {loading ? (
         <div className="rounded-2xl border border-[#eadfcf] bg-[#fdfbf7] px-4 py-10 text-center text-sm text-[#8a7b68]">
-          Loading catalog…
+          Loading quotation catalogs…
         </div>
       ) : (
         <>
           <div className="grid gap-4 rounded-2xl border border-[#eadfcf] bg-[#fdfbf7] p-5 dark:border-[#3a342c] dark:bg-[#161411] sm:grid-cols-2 lg:grid-cols-3">
-            <div>
+            <div className="sm:col-span-2">
               <label className={labelClass}>
-                Series <span className="text-[#c4a574]">*</span>
-              </label>
-              <select
-                value={seriesId}
-                onChange={(e) => {
-                  setSeriesId(e.target.value);
-                  setCatalogId("");
-                  setSizeId("");
-                }}
-                className={fieldClass}
-              >
-                <option value="">Select series</option>
-                {series.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={labelClass}>
-                Catalogue <span className="text-[#c4a574]">*</span>
+                Quotation catalogue <span className="text-[#c4a574]">*</span>
               </label>
               <select
                 value={catalogId}
-                onChange={(e) => {
-                  setCatalogId(e.target.value);
-                  setSizeId("");
-                }}
+                onChange={(e) => setCatalogId(e.target.value)}
                 className={fieldClass}
-                disabled={!seriesId}
               >
                 <option value="">Select catalogue</option>
                 {catalogs.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className={labelClass}>
-                Size <span className="text-[#c4a574]">*</span>
-              </label>
-              <select
-                value={sizeId}
-                onChange={(e) => setSizeId(e.target.value)}
-                className={fieldClass}
-                disabled={!catalogId}
-              >
-                <option value="">Select size</option>
-                {sizes.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.code || row.name}
-                    {row.areaSqFt ? ` — ${row.areaSqFt} sq.ft` : ""}
+                    {row.model ? ` · ${row.model}` : ""}
+                    {` (${row.catalogItems?.length || row.items || 0} items)`}
                   </option>
                 ))}
               </select>
@@ -223,7 +191,7 @@ export default function ModularCatalogOrderCreate() {
             <div>
               <label className={labelClass}>Delivery date</label>
               <DatePickerField
-                id="modular-order-delivery"
+                id="catalog-order-delivery"
                 value={deliveryDate}
                 onChange={setDeliveryDate}
                 placeholder="Select date"
@@ -247,29 +215,33 @@ export default function ModularCatalogOrderCreate() {
               <table className="min-w-full text-left text-sm">
                 <thead className="border-b border-[#eadfcf] bg-[#fbf8f3] text-[10px] font-semibold uppercase tracking-[0.14em] text-[#8a7b68] dark:border-[#3a342c]">
                   <tr>
-                    <th className="px-3 py-3 w-10" />
+                    <th className="w-10 px-3 py-3" />
                     <th className="px-3 py-3">Item</th>
+                    <th className="px-3 py-3">Vendor</th>
                     <th className="px-3 py-3">Qty</th>
                     <th className="px-3 py-3">UOM</th>
                     <th className="px-3 py-3">Amount</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {!sizeId ? (
+                  {!catalogId ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-12 text-center text-sm text-[#8a7b68]">
-                        Select a size to load catalog items.
+                      <td colSpan={6} className="px-4 py-12 text-center text-sm text-[#8a7b68]">
+                        Select a quotation catalogue to load items.
                       </td>
                     </tr>
                   ) : lines.length === 0 ? (
                     <tr>
-                      <td colSpan={5} className="px-4 py-12 text-center text-sm text-[#8a7b68]">
-                        This size has no items yet. Add them in Modular Catalog settings.
+                      <td colSpan={6} className="px-4 py-12 text-center text-sm text-[#8a7b68]">
+                        This catalogue has no items yet. Add them in Settings → Quotation Catalogs.
                       </td>
                     </tr>
                   ) : (
                     lines.map((row) => (
-                      <tr key={row.id} className="border-b border-[#eadfcf]/70 last:border-0 dark:border-[#3a342c]">
+                      <tr
+                        key={row.id}
+                        className="border-b border-[#eadfcf]/70 last:border-0 dark:border-[#3a342c]"
+                      >
                         <td className="px-3 py-2.5">
                           <input
                             type="checkbox"
@@ -280,8 +252,13 @@ export default function ModularCatalogOrderCreate() {
                         <td className="px-3 py-2.5 font-medium text-[#1c1610] dark:text-[#f3ece2]">
                           {row.name}
                           {row.code ? (
-                            <span className="ml-2 text-xs font-normal text-[#8a7b68]">{row.code}</span>
+                            <span className="ml-2 text-xs font-normal text-[#8a7b68]">
+                              {row.code}
+                            </span>
                           ) : null}
+                        </td>
+                        <td className="px-3 py-2.5 text-[#8a7b68]">
+                          {(row.vendorName || "").trim() || "—"}
                         </td>
                         <td className="px-3 py-2.5">
                           <input

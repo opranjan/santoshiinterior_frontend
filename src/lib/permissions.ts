@@ -831,7 +831,7 @@ export const OPERATIONS_NAV_ITEMS: NavPermissionGroup[] = [
         permissions: OPERATIONS_PERMISSIONS,
       },
       {
-        name: "Modular Catalog Order",
+        name: "Catalog Order",
         path: "/operations/procurement/modular-catalog",
         permissions: OPERATIONS_PERMISSIONS,
       },

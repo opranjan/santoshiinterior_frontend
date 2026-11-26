@@ -1,14 +1,43 @@
-export type CatalogItem = {
+export type CatalogDescriptionItem = {
   id: string;
   name: string;
+  description: string;
+  imageUrl?: string;
+  price: number;
+  warranty?: string;
+};
+
+export type CatalogPriceType = "FIXED" | "PER_SQ_FT" | "PER_QTY" | "TOTAL";
+export type CatalogStatus = "DRAFT" | "ACTIVE" | "ARCHIVED";
+
+export type CatalogItemImage = {
+  id?: string;
+  imageUrl: string;
+  isPrimary?: boolean;
+  sortOrder?: number;
+};
+
+export type CatalogItem = {
+  id: string;
+  catalogId?: string;
+  name: string;
   code: string;
+  /** SKU; falls back to code when empty */
+  sku?: string;
   category: string;
   subCategory?: string;
   description: string;
   specification?: string;
+  /** Model / series label shown in collection catalogs */
+  model?: string;
+  warranty?: string;
   price: number;
+  priceType?: CatalogPriceType;
   uom: string;
+  unit?: string;
   imageUrl?: string;
+  image?: string;
+  images?: CatalogItemImage[];
   margin?: number;
   marginUnit?: "%" | "INR";
   discount?: number;
@@ -16,6 +45,11 @@ export type CatalogItem = {
   tax?: string;
   hsnCode?: string;
   bom?: CatalogItemBom;
+  /** Nested components shown inside the Description column */
+  descriptionItems?: CatalogDescriptionItem[];
+  /** Linked supplier from Vendors */
+  vendorId?: string | null;
+  vendorName?: string;
 };
 
 export type BomLine = {
@@ -37,7 +71,13 @@ export type CatalogItemBom = {
 export type CatalogRecord = {
   id: string;
   name: string;
+  code?: string;
+  category?: string;
   description: string;
+  /** Catalog-level model / series */
+  model?: string;
+  coverImage?: string;
+  status?: CatalogStatus;
   items: number;
   isDefault?: boolean;
   margin?: number;
@@ -47,6 +87,8 @@ export type CatalogRecord = {
   tax?: string;
   hsnCode?: string;
   catalogItems?: CatalogItem[];
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type CategoryRecord = {
@@ -259,7 +301,15 @@ function normalizeCatalogRecord(c: Partial<CatalogRecord> & { id?: string }): Ca
   return {
     id: String(c.id || `cat-${Date.now()}`),
     name,
+    code: String(c.code || ""),
+    category: String(c.category || ""),
     description: String(c.description || ""),
+    model: String(c.model || ""),
+    coverImage: c.coverImage || undefined,
+    status:
+      c.status === "DRAFT" || c.status === "ARCHIVED" || c.status === "ACTIVE"
+        ? c.status
+        : "ACTIVE",
     items: itemCount,
     isDefault: Boolean(c.isDefault),
     margin: Number(c.margin) || 0,
@@ -269,6 +319,8 @@ function normalizeCatalogRecord(c: Partial<CatalogRecord> & { id?: string }): Ca
     tax: String(c.tax || ""),
     hsnCode: String(c.hsnCode || ""),
     catalogItems,
+    createdAt: c.createdAt ? String(c.createdAt) : undefined,
+    updatedAt: c.updatedAt ? String(c.updatedAt) : undefined,
   };
 }
 

@@ -5,9 +5,12 @@ import { createPortal } from "react-dom";
 import { ApiError } from "@/lib/api";
 import { tokenStorage } from "@/lib/auth";
 import { leadsApi, projectsApi, quotationSettingsApi, quotationsApi } from "@/services/crmApi";
-import type { FlowBlock } from "@/components/quotations/MakerLayoutCanvas";
+import {
+  createDefaultLayout,
+  ensureBrandBanner,
+  type FlowBlock,
+} from "@/components/quotations/MakerLayoutCanvas";
 import { getDefaultQuotationName } from "@/lib/leadProjectLabel";
-import { createDefaultLayout } from "@/components/quotations/MakerLayoutCanvas";
 import { defaultMakerSettings } from "@/components/quotations/MakerSettingsModal";
 import { buildMakerLayoutPayload } from "@/lib/quotationMakerLayout";
 import { buildLayoutFromTemplate } from "@/lib/quotationPreparedFor";
@@ -44,7 +47,7 @@ type Props = {
   leadContext?: LeadQuotationContext | null;
 };
 
-const accent = "#E85D75";
+const accent = "#171717";
 
 function makeReferenceNumber() {
   const d = new Date();
@@ -53,7 +56,7 @@ function makeReferenceNumber() {
 }
 
 const fieldClass =
-  "h-11 w-full appearance-none rounded-lg border border-gray-300 bg-white px-3.5 text-sm text-gray-800 placeholder:text-gray-400 focus:border-[#E85D75] focus:outline-hidden focus:ring-3 focus:ring-[#E85D75]/15 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
+  "h-11 w-full appearance-none rounded-lg border border-gray-300 bg-white px-3.5 text-sm text-gray-800 placeholder:text-gray-400 focus:border-[#171717] focus:outline-hidden focus:ring-3 focus:ring-[#171717]/15 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90";
 
 export default function CreateQuotationModal({
   open,
@@ -249,7 +252,7 @@ export default function CreateQuotationModal({
         createdById: user?.id || null,
         makerLayout: buildMakerLayoutPayload({
           templateId,
-          blocks: initialBlocks,
+          blocks: ensureBrandBanner(initialBlocks),
           freeImages: [],
           settings: defaultMakerSettings,
         }),
@@ -442,7 +445,7 @@ export default function CreateQuotationModal({
           onClick={() => void handleCreate()}
           className={`mt-6 h-12 w-full rounded-full text-base font-medium text-white transition ${
             canCreate
-              ? "bg-[#E85D75] hover:bg-[#d94c65]"
+              ? "bg-[#171717] hover:bg-[#0a0a0a]"
               : "cursor-not-allowed bg-gray-300"
           }`}
         >

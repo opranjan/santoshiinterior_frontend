@@ -130,7 +130,7 @@ export async function updateCatalogDataFromDoc(
     return {
       updated: 0,
       skipped: 0,
-      errors: ["Load a quotation or Signature Series / modular catalog first."],
+      errors: ["Load a quotation catalog first."],
       label: "",
     };
   }
@@ -185,18 +185,70 @@ export async function updateCatalogDataFromDoc(
     };
   }
 
-  // Material sheet ← quotation catalog
-  const catalogId = source.quotationCatalogId;
-  if (!catalogId) {
+  // Quotation catalog sheet — each row is a catalog; Description lists items
+  const rows = doc.rows || [];
+  if (!rows.length) {
     return {
       updated: 0,
       skipped: 0,
-      errors: ["No quotation catalog linked. Load a quotation catalog first."],
+      errors: ["No quotation catalog rows to update. Load catalogs first."],
       label: source.label || "",
     };
   }
 
-  for (const row of doc.rows || []) {
+  for (const row of rows) {
+    const catalogId = String(row.sourceCatalogId || source.quotationCatalogId || "").trim();
+    if (!catalogId) {
+      skipped += 1;
+      continue;
+    }
+
+    // Persist catalog-level model when this row represents a whole catalog
+    if (row.lineItems?.length || row.sourceCatalogId) {
+      try {
+        await quotationCatalogsApi.update(catalogId, {
+          model: row.model,
+        });
+        updated += 1;
+      } catch (err) {
+        errors.push(
+          `Catalog “${row.model || row.sr}”: ${
+            err instanceof Error ? err.message : "update failed"
+          }`
+        );
+      }
+    }
+
+    if (row.lineItems?.length) {
+      for (const line of row.lineItems) {
+        if (!line.sourceItemId) {
+          skipped += 1;
+          continue;
+        }
+        try {
+          const bareText = String(line.text || "")
+            .replace(/^\d+\)\s*/, "")
+            .trim();
+          await quotationCatalogsApi.updateItem(catalogId, line.sourceItemId, {
+            name: line.name || undefined,
+            description: bareText,
+            warranty: line.warranty || "",
+            price: parseRatePrice(line.price || ""),
+            imageUrl: line.imageUrl || undefined,
+          });
+          updated += 1;
+        } catch (err) {
+          errors.push(
+            `${row.model || row.sr} item: ${
+              err instanceof Error ? err.message : "update failed"
+            }`
+          );
+        }
+      }
+      continue;
+    }
+
+    // Legacy: one row = one item
     if (!row.sourceItemId) {
       skipped += 1;
       continue;

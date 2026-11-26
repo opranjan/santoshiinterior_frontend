@@ -3,7 +3,7 @@ import type {
   FlowBlock,
   FreeImageBlock,
 } from "@/components/quotations/MakerLayoutCanvas";
-import { designAssetUrl } from "@/lib/designAssets";
+import { designAssetUrl, unwrapFrontendPublicUrl } from "@/lib/designAssets";
 
 export type QuotationMakerLayoutSnapshot = {
   templateId?: string;
@@ -21,7 +21,7 @@ export function isPersistedImageUrl(url?: string | null): boolean {
 
 export function resolveQuotationImageUrl(url?: string | null): string {
   if (!isPersistedImageUrl(url)) return "";
-  return designAssetUrl(url);
+  return designAssetUrl(unwrapFrontendPublicUrl(url) || url);
 }
 
 function withResolvedImageUrl<T extends { imageUrl?: string }>(block: T): T {
@@ -35,6 +35,13 @@ function withResolvedImageUrl<T extends { imageUrl?: string }>(block: T): T {
 export function resolveLayoutMedia(blocks: FlowBlock[]): FlowBlock[] {
   return blocks.map((block) => {
     const next = withResolvedImageUrl(block as FlowBlock & { imageUrl?: string });
+    if (next.type === "banner") {
+      return {
+        ...next,
+        imageUrl: resolveQuotationImageUrl(next.imageUrl) || next.imageUrl,
+        logoUrl: resolveQuotationImageUrl(next.logoUrl) || next.logoUrl,
+      };
+    }
     if (next.type === "richtext") {
       return {
         ...next,

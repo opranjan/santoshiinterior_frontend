@@ -46,6 +46,9 @@ export async function persistMakerMedia(input: {
       if ("imageUrl" in next && next.imageUrl) {
         next = { ...next, imageUrl: await persistUrl(next.imageUrl) } as FlowBlock;
       }
+      if (next.type === "banner" && next.logoUrl) {
+        next = { ...next, logoUrl: await persistUrl(next.logoUrl) };
+      }
       if (next.type === "richtext" && next.qrImageUrl) {
         next = { ...next, qrImageUrl: await persistUrl(next.qrImageUrl) };
       }
@@ -104,6 +107,9 @@ export async function persistTemplateLayout(input: {
       let next = block;
       if ("imageUrl" in next && next.imageUrl) {
         next = { ...next, imageUrl: await persistUrl(next.imageUrl) } as FlowBlock;
+      }
+      if (next.type === "banner" && next.logoUrl) {
+        next = { ...next, logoUrl: await persistUrl(next.logoUrl) };
       }
       if (next.type === "richtext" && next.qrImageUrl) {
         next = { ...next, qrImageUrl: await persistUrl(next.qrImageUrl) };

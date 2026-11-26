@@ -3,7 +3,7 @@ import { Metadata } from "next";
 import React, { Suspense } from "react";
 
 export const metadata: Metadata = {
-  title: "Modular Catalog Order",
+  title: "Catalog Order",
   description: "Create purchase orders from the modular catalog",
 };
 

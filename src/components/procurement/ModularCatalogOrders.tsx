@@ -57,7 +57,7 @@ export default function ModularCatalogOrders() {
             className="mt-1 font-serif text-[1.7rem] leading-tight text-[#1c1610] dark:text-[#f3ece2]"
             style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
           >
-            Modular Catalog Order
+            Catalog Order
           </h1>
           <p className="mt-1 text-sm text-[#8a7b68]">
             Save a collection from series, catalogue, and size. Open it to pick project, vendor, and create order or purchase.
@@ -105,7 +105,7 @@ export default function ModularCatalogOrders() {
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-12 text-center text-sm text-[#8a7b68]">
-                    No order collections yet. Create one from a catalogue size.
+                    No order collections yet. Create one from a quotation catalogue.
                   </td>
                 </tr>
               ) : (

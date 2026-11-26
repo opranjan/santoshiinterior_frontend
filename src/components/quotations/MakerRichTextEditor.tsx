@@ -3,7 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { designAssetUrl } from "@/lib/designAssets";
 
-const accent = "#E85D75";
+const accent = "#171717";
 
 type Props = {
   title?: string;
@@ -274,25 +274,28 @@ export default function MakerRichTextEditor({
 
   return (
     <div
-      className={`relative bg-white print:border-0 print:shadow-none ${
+      className={`quotation-section relative bg-white print:border-0 print:shadow-none ${
         inline
           ? focused
-            ? "border border-[#E85D75]"
-            : "border border-transparent hover:border-gray-200"
-          : `rounded-lg border ${focused ? "border-[#E85D75]/60 shadow-sm" : "border-gray-200"}`
+            ? "border border-neutral-900"
+            : "border border-transparent hover:border-neutral-200"
+          : `rounded-md border ${focused ? "border-neutral-900 shadow-sm" : "border-neutral-300"}`
       } ${className}`}
       onClick={(e) => e.stopPropagation()}
     >
       {!inline && title ? (
-        <div className="flex items-center justify-between gap-2 px-3 pt-3">
-          <h3 className="text-base font-semibold" style={{ color: accent }}>
+        <div className="flex items-center justify-between gap-2 border-b border-neutral-200 px-3 pt-3 pb-2">
+          <h3
+            className="quotation-section-title text-sm font-semibold uppercase tracking-[0.12em]"
+            style={{ color: accent }}
+          >
             {title}
           </h3>
           {onRemove ? (
             <button
               type="button"
               onClick={onRemove}
-              className="no-print print:hidden inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-[#E85D75] hover:bg-[#E85D75]/10"
+              className="no-print print:hidden inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-medium text-neutral-600 hover:bg-neutral-100"
               title="Remove section"
             >
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none">
@@ -357,21 +360,21 @@ export default function MakerRichTextEditor({
                   alt="Payment QR"
                   className="mx-auto h-28 w-28 rounded-xl object-contain"
                 />
-                <p className="mt-1 text-[10px] font-medium text-gray-500">
+                <p className="mt-1 text-[10px] font-medium text-neutral-500">
                   Scan to pay
                 </p>
                 <div className="no-print mt-1 flex justify-center gap-1">
                   <button
                     type="button"
                     onClick={() => qrInputRef.current?.click()}
-                    className="rounded px-1.5 py-0.5 text-[10px] font-medium text-[#E85D75] hover:bg-[#E85D75]/10"
+                    className="rounded px-1.5 py-0.5 text-[10px] font-medium text-neutral-700 hover:bg-neutral-100"
                   >
                     Replace
                   </button>
                   <button
                     type="button"
                     onClick={() => onQrChange("")}
-                    className="rounded px-1.5 py-0.5 text-[10px] text-gray-500 hover:bg-gray-50"
+                    className="rounded px-1.5 py-0.5 text-[10px] text-neutral-500 hover:bg-neutral-50"
                   >
                     Remove
                   </button>
@@ -381,7 +384,7 @@ export default function MakerRichTextEditor({
               <button
                 type="button"
                 onClick={() => qrInputRef.current?.click()}
-                className="no-print flex h-full min-h-[140px] w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-[#E85D75]/50 bg-[#E85D75]/[0.03] px-2 text-center text-[#E85D75] hover:bg-[#E85D75]/[0.06]"
+                className="no-print flex h-full min-h-[140px] w-full flex-col items-center justify-center gap-1 rounded-md border border-dashed border-neutral-300 bg-neutral-50 px-2 text-center text-neutral-600 hover:bg-neutral-100"
               >
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
                   <path
@@ -402,7 +405,7 @@ export default function MakerRichTextEditor({
           suppressContentEditableWarning
           role="textbox"
           aria-label={title || "Editable text"}
-          className={`min-h-[100px] px-3 py-3 text-sm leading-relaxed text-gray-800 outline-none [&_a]:text-blue-600 [&_a]:underline [&_ol]:ml-5 [&_ol]:list-decimal [&_ul]:ml-5 [&_ul]:list-disc ${
+          className={`quotation-richtext-body min-h-[100px] px-3.5 py-3.5 text-sm leading-relaxed tracking-normal text-gray-800 outline-none [&_a]:text-blue-600 [&_a]:underline [&_.quotation-terms-list]:m-0 [&_.quotation-terms-list]:list-none [&_.quotation-terms-list]:p-0 [&_.quotation-terms-list>li]:mb-2 [&_.quotation-terms-list>li]:flex [&_.quotation-terms-list>li]:items-start [&_.quotation-terms-list>li]:gap-2.5 [&_.terms-bullet]:w-3 [&_.terms-bullet]:shrink-0 [&_.terms-bullet]:text-center [&_.terms-text]:min-w-0 [&_.terms-text]:flex-1 [&_li]:mb-1.5 [&_ol]:my-1 [&_ol]:ml-6 [&_ol]:list-decimal [&_p]:mb-2 [&_ul:not(.quotation-terms-list)]:my-1 [&_ul:not(.quotation-terms-list)]:ml-6 [&_ul:not(.quotation-terms-list)]:list-disc ${
             inline ? "min-h-[120px]" : ""
           }`}
           onFocus={() => setFocus(true)}
@@ -427,9 +430,7 @@ export const DEFAULT_COMPANY_HTML = `
 <p><strong>SANTOSHI INTERIOR</strong></p>
 <p>Mes Junction, Vidhyanagar Colony, Goa, Sancoale, Goa 403726</p>
 <p>GST NO 30LJIPS0941L1ZV</p>
-<p>VASCO DA GAMA, Goa</p>
-<p>9766195560</p>
-<p>santoshisalessouthgoa@gmail.com</p>
+<p>9766195560 · santoshisalessouthgoa@gmail.com</p>
 `.trim();
 
 export function defaultPreparedHtml(opts?: {
@@ -451,7 +452,6 @@ export function defaultPreparedHtml(opts?: {
     });
   const ref = opts?.reference || "—";
   return `
-<p><strong>Prepared for</strong></p>
 <p><strong>${name}</strong></p>
 <p>${project}</p>
 <p>${phone}</p>
@@ -469,7 +469,49 @@ export const DEFAULT_BANK_HTML = `
 `.trim();
 
 export const DEFAULT_TERMS_HTML = `
-<p>1. Prices are inclusive of applicable taxes unless stated otherwise.</p>
-<p>2. Quotation is valid for 15 days from the date of issue.</p>
-<p>3. Work will commence after advance payment as per the payment plan.</p>
+<ul class="quotation-terms-list">
+<li><span class="terms-bullet">•</span><span class="terms-text">This quotation is valid for 15 days from the date of issue.</span></li>
+<li><span class="terms-bullet">•</span><span class="terms-text">Prices include applicable taxes unless otherwise stated.</span></li>
+<li><span class="terms-bullet">•</span><span class="terms-text">Work starts only after written confirmation and receipt of the advance as per the payment plan.</span></li>
+<li><span class="terms-bullet">•</span><span class="terms-text">Any change to the approved design or scope may revise cost and timeline, with prior client approval.</span></li>
+<li><span class="terms-bullet">•</span><span class="terms-text">Final billing follows site measurements and approved drawings; extra work is charged separately.</span></li>
+<li><span class="terms-bullet">•</span><span class="terms-text">Materials and finishes depend on availability; suitable equivalents may be offered if required.</span></li>
+<li><span class="terms-bullet">•</span><span class="terms-text">Payments are due as per the milestones in this quotation. Delayed payments may delay delivery.</span></li>
+<li><span class="terms-bullet">•</span><span class="terms-text">Santoshi Interiors is not liable for delays due to late approvals, site access, or circumstances beyond our control.</span></li>
+</ul>
 `.trim();
+
+/** Generic / broken terms markup — replace with aligned bullet defaults. */
+export function isStaleTermsHtml(html: string | undefined | null): boolean {
+  const raw = String(html || "");
+  const text = raw
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+  if (!text) return true;
+  if (
+    text.includes("payment gateway") ||
+    text.includes("once payment is completed") ||
+    text.includes("failed or duplicate payment") ||
+    text.includes("by making a payment, you agree")
+  ) {
+    return true;
+  }
+  // Native <ol> markers render as cramped superscripts in PDF — upgrade.
+  if (
+    /<ol[\s>]/i.test(raw) &&
+    text.includes("this quotation is valid for 15 days")
+  ) {
+    return true;
+  }
+  // Old plain <ul>/<li> without explicit bullet spans.
+  if (
+    /<ul[\s>]/i.test(raw) &&
+    !raw.includes("terms-bullet") &&
+    text.includes("this quotation is valid for 15 days")
+  ) {
+    return true;
+  }
+  return false;
+}
