@@ -7,7 +7,9 @@ export function catalogOrderPrice(value?: number | null): number {
 }
 
 /** Convert an edited order/display amount back to stored catalogue amount. */
-export function catalogListPriceFromOrder(value?: number | null): number {
+export function catalogListPriceFromOrder(
+  value?: number | string | null
+): number {
   const n = Number(value || 0);
   if (!n) return 0;
   return Math.round(n / CATALOG_ORDER_PRICE_FACTOR);
