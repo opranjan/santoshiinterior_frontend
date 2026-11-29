@@ -11,6 +11,11 @@ import {
   type CatalogRecord,
 } from "@/lib/quotationCatalogDefaults";
 import { modularCatalogsApi, quotationCatalogsApi } from "@/services/crmApi";
+import {
+  catalogListPriceFromOrder,
+  catalogOrderMoney,
+  catalogOrderPrice,
+} from "@/lib/catalogOrderPricing";
 
 const fieldClass =
   "h-11 w-full rounded-xl border border-[#eadfcf] bg-[#fdfbf7] px-3.5 text-sm text-[#1c1610] outline-none placeholder:text-[#b3a594] focus:border-[#c4a574] focus:ring-4 focus:ring-[#c4a574]/15 dark:border-[#3a342c] dark:bg-[#1a1714] dark:text-[#f3ece2]";
@@ -29,10 +34,6 @@ type Line = {
   amountStr: string;
 };
 
-function money(value?: number | null) {
-  return `₹ ${Number(value || 0).toLocaleString("en-IN")}`;
-}
-
 function toLine(item: CatalogItem): Line {
   return {
     id: item.id,
@@ -43,7 +44,8 @@ function toLine(item: CatalogItem): Line {
     vendorName: item.vendorName || "",
     selected: true,
     qtyStr: "1",
-    amountStr: item.price ? String(item.price) : "",
+    // Show 40% less than catalogue list price
+    amountStr: item.price ? String(catalogOrderPrice(item.price)) : "",
   };
 }
 
@@ -119,7 +121,8 @@ export default function ModularCatalogOrderCreate() {
           code: item.code || "",
           qty: Number(item.qtyStr) || 1,
           uom: item.uom || "NOS",
-          amount: Number(item.amountStr) || 0,
+          // Persist catalogue list price; UI always shows 40% less
+          amount: catalogListPriceFromOrder(item.amountStr),
           vendorId: item.vendorId || null,
         })),
       });
@@ -205,7 +208,7 @@ export default function ModularCatalogOrderCreate() {
                 className="mt-1 font-serif text-2xl text-[#1c1610] dark:text-[#f3ece2]"
                 style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}
               >
-                {money(total)}
+                {`₹ ${Math.round(total).toLocaleString("en-IN")}`}
               </p>
             </div>
           </div>

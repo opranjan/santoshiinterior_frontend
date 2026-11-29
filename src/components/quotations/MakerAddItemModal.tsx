@@ -1686,18 +1686,32 @@ export default function MakerAddItemModal({
   }, []);
 
   const loadCatalogItems = useCallback(
-    async (catalogId: string, known: CatalogRecord[] = []) => {
+    async (
+      catalogId: string,
+      known: CatalogRecord[] = [],
+      opts?: { selectAll?: boolean }
+    ) => {
       if (!catalogId) return;
+      let items: CatalogItem[] = [];
       const local = known.find((c) => c.id === catalogId);
       if (local?.catalogItems?.length) {
         mergeCatalogRecord(local as unknown as Record<string, unknown>);
-        return;
+        items = local.catalogItems;
+      } else {
+        try {
+          const row = await quotationCatalogsApi.get(catalogId);
+          mergeCatalogRecord(row);
+          items =
+            normalizeCatalogSettings(
+              { catalogs: [row], categories: [], uoms: [] },
+              { useDefaults: false }
+            ).catalogs[0]?.catalogItems || [];
+        } catch {
+          // keep empty list; user can type a custom item
+        }
       }
-      try {
-        const row = await quotationCatalogsApi.get(catalogId);
-        mergeCatalogRecord(row);
-      } catch {
-        // keep empty list; user can type a custom item
+      if (opts?.selectAll) {
+        setPickedIds(items.map((it) => String(it.id || "")).filter(Boolean));
       }
     },
     [mergeCatalogRecord]
@@ -1738,7 +1752,11 @@ export default function MakerAddItemModal({
         setQuickAdd(null);
         setPickerTarget(null);
         setPickedIds([]);
-        if (catalogId) void loadCatalogItems(catalogId, normalized.catalogs);
+        if (catalogId) {
+          void loadCatalogItems(catalogId, normalized.catalogs, {
+            selectAll: !initialItem,
+          });
+        }
       } catch {
         if (!cancelled) {
           const normalized = normalizeCatalogSettings(null);
@@ -1760,6 +1778,11 @@ export default function MakerAddItemModal({
               ? draftFromResult(initialItem, catalogId, collectionId)
               : blankDraft(catalogId, collectionId)
           );
+          if (catalogId && !initialItem) {
+            void loadCatalogItems(catalogId, normalized.catalogs, {
+              selectAll: true,
+            });
+          }
         }
       }
     })();
@@ -1965,7 +1988,7 @@ export default function MakerAddItemModal({
             collectionId:
               String(cat?.collectionId || "").trim() || d.collectionId,
           }));
-          void loadCatalogItems(id);
+          void loadCatalogItems(id, catalogs, { selectAll: true });
         }}
         pickedIds={pickedIds}
         onTogglePicked={(item) => {

@@ -13,16 +13,17 @@ import {
   type ModularOrderCollectionItem,
   type VendorDto,
 } from "@/services/crmApi";
+import {
+  catalogListPriceFromOrder,
+  catalogOrderMoney,
+  catalogOrderPrice,
+} from "@/lib/catalogOrderPricing";
 
 const fieldClass =
   "h-11 w-full rounded-xl border border-[#eadfcf] bg-[#fdfbf7] px-3.5 text-sm text-[#1c1610] outline-none focus:border-[#c4a574] focus:ring-4 focus:ring-[#c4a574]/15";
 const labelClass = "mb-1.5 block text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8a7b68]";
 const cellInput =
   "h-10 w-full min-w-[4.5rem] rounded-lg border border-[#eadfcf] bg-white px-2 text-sm outline-none focus:border-[#c4a574]";
-
-function money(value?: number | null) {
-  return `₹ ${Number(value || 0).toLocaleString("en-IN")}`;
-}
 
 /** Keep current row order when API returns items in a different sequence. */
 function mergeCollectionOrder(
@@ -200,7 +201,7 @@ export default function ModularCatalogCollectionDetail({ id }: { id: string }) {
         <div className="flex flex-col justify-end">
           <p className="text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8a7b68]">Total</p>
           <p className="mt-1 font-serif text-2xl text-[#1c1610]" style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>
-            {money(collection.amount)}
+            {catalogOrderMoney(collection.amount)}
           </p>
         </div>
       </div>
@@ -337,27 +338,37 @@ export default function ModularCatalogCollectionDetail({ id }: { id: string }) {
                       </td>
                       <td className="px-3 py-2.5">
                         {done ? (
-                          money(row.amount)
+                          catalogOrderMoney(row.amount)
                         ) : (
                           <input
                             type="number"
                             min="0"
-                            value={row.amount}
-                            onChange={(e) =>
+                            value={catalogOrderPrice(row.amount)}
+                            onChange={(e) => {
+                              const listAmount = catalogListPriceFromOrder(e.target.value);
                               setCollection((prev) =>
                                 prev
                                   ? {
                                       ...prev,
                                       items: prev.items.map((item) =>
                                         item.id === row.id
-                                          ? { ...item, amount: Number(e.target.value) || 0 }
+                                          ? { ...item, amount: listAmount }
                                           : item
                                       ),
+                                      amount: prev.items.reduce((sum, item) => {
+                                        const unit =
+                                          item.id === row.id ? listAmount : Number(item.amount) || 0;
+                                        return sum + (Number(item.qty) || 0) * unit;
+                                      }, 0),
                                     }
                                   : prev
-                              )
+                              );
+                            }}
+                            onBlur={(e) =>
+                              void patchItem(row, {
+                                amount: catalogListPriceFromOrder(e.target.value),
+                              })
                             }
-                            onBlur={(e) => void patchItem(row, { amount: Number(e.target.value) || 0 })}
                             className={`${cellInput} w-28`}
                           />
                         )}
@@ -397,7 +408,7 @@ export default function ModularCatalogCollectionDetail({ id }: { id: string }) {
                                 code: row.code,
                                 qty: row.qty,
                                 unit: row.uom,
-                                rate: row.amount,
+                                rate: catalogOrderPrice(row.amount),
                               },
                             ]}
                             onDone={(dest, result) => {

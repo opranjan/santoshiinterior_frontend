@@ -6,6 +6,7 @@ import React, { useEffect, useState } from "react";
 import { toastError } from "@/components/ui/toast/ToastHost";
 import { modularCatalogsApi, type ModularOrderCollection } from "@/services/crmApi";
 import { useAuth } from "@/context/AuthContext";
+import { catalogOrderMoney } from "@/lib/catalogOrderPricing";
 import { isVendorPanelUser } from "@/lib/permissions";
 
 function formatDate(iso?: string | null) {
@@ -17,10 +18,6 @@ function formatDate(iso?: string | null) {
     d.getMonth()
   ];
   return `${day}-${mon}-${String(d.getFullYear()).slice(-2)}`;
-}
-
-function money(value?: number | null) {
-  return `₹ ${Number(value || 0).toLocaleString("en-IN")}`;
 }
 
 export default function ModularCatalogOrders() {
@@ -121,7 +118,9 @@ export default function ModularCatalogOrders() {
                     <td className="px-4 py-3.5 text-[#5c472c]">{row.title || "—"}</td>
                     <td className="px-4 py-3.5 text-[#8a7b68]">{row.project?.name || "—"}</td>
                     <td className="px-4 py-3.5 text-[#8a7b68]">{row.items?.length || 0}</td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-[#1c1610]">{money(row.amount)}</td>
+                    <td className="whitespace-nowrap px-4 py-3.5 text-[#1c1610]">
+                      {catalogOrderMoney(row.amount)}
+                    </td>
                     <td className="whitespace-nowrap px-4 py-3.5 text-[#8a7b68]">
                       {formatDate(row.createdAt)}
                     </td>
