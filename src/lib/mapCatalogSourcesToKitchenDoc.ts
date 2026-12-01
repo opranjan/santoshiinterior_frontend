@@ -46,6 +46,7 @@ export type QuotationCatalogLike = {
   name?: string;
   description?: string;
   model?: string;
+  areaSize?: number | string;
   coverImage?: string | null;
   collectionId?: string | null;
   collectionName?: string;
@@ -54,6 +55,12 @@ export type QuotationCatalogLike = {
   catalogItems?: QuotationCatalogItemLike[];
   items?: QuotationCatalogItemLike[] | number;
 };
+
+function formatCatalogAreaSize(value: unknown): string {
+  const n = Number(value);
+  if (!Number.isFinite(n) || n <= 0) return "";
+  return `${n} (SQ.FT)`;
+}
 
 export type QuotationCollectionLike = {
   id?: string;
@@ -158,7 +165,7 @@ function formatRate(price: number | string | undefined, uom?: string) {
 
 function formatMoney(price: number | string | undefined) {
   const n = typeof price === "number" ? price : Number(price);
-  if (!Number.isFinite(n)) return String(price || "").trim();
+  if (!Number.isFinite(n) || n === 0) return "";
   return String(Math.round(n));
 }
 
@@ -222,6 +229,7 @@ function catalogToRow(
     pageId,
     sr,
     model,
+    area: formatCatalogAreaSize(catalog.areaSize),
     rate: total > 0 ? `total ${Math.round(total)}` : "",
     description: descriptionFallback,
     pictures: picturesFromUrl(catalog.coverImage),

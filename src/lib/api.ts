@@ -1,4 +1,5 @@
 import { tokenStorage } from "./auth";
+import { withStoreScopeQuery } from "./storeScope";
 
 /**
  * API base URL:
@@ -110,11 +111,15 @@ export async function apiRequest<T>(
     if (token) headers.Authorization = `Bearer ${token}`;
   }
 
+  // Persist org store filter across CRM list/dashboard GETs.
+  const scopedQuery =
+    method === "GET" ? withStoreScopeQuery(path, query) : query;
+
   const track = typeof window !== "undefined" && !QUIET_API.test(path);
   if (track) beginApiBusy();
   let response: Response;
   try {
-    response = await fetch(buildUrl(path, query), {
+    response = await fetch(buildUrl(path, scopedQuery), {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,

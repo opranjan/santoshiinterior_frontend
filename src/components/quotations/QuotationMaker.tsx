@@ -61,6 +61,7 @@ type MakerItem = {
   warranty?: string;
   sku?: string;
   priceType?: string;
+  tax?: string;
   descriptionItems?: MakerAddItemResult["descriptionItems"];
   isCatalogPackage?: boolean;
 };
@@ -151,7 +152,7 @@ function makerItemToResult(item: MakerItem): MakerAddItemResult {
     marginUnit: "%",
     discount: 0,
     discountUnit: "%",
-    tax: "",
+    tax: item.tax || "",
     hsn: "",
     subItems: [],
   };
@@ -304,7 +305,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
       const cfg = (value?.config || {}) as Record<string, unknown>;
       setSettings({
         margin: Number(cfg.defaultMargin || 0),
-        tax: String(cfg.defaultTax || ""),
+        tax: String(cfg.defaultTax || "").trim() || "GST 18%",
         useItemTax: Boolean(cfg.useItemTax),
         hideTax: Boolean(cfg.hideTax),
         summaryType: cfg.summaryType === "custom" ? "custom" : "default",
@@ -378,7 +379,9 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         );
       }
 
-      setLayoutBlocks(ensureBrandBanner(resolvedBlocks));
+      setLayoutBlocks(
+        ensureBrandBanner(resolvedBlocks).filter((b) => b.type !== "summary")
+      );
       setFreeImages(savedLayout?.freeImages ?? []);
       if (savedLayout?.settings) {
         setSettings(savedLayout.settings);
@@ -412,6 +415,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                 warranty: String(it.snapshotWarranty || snap.warranty || ""),
                 sku: String(it.snapshotSku || snap.sku || ""),
                 priceType: String(it.snapshotPriceType || snap.priceType || ""),
+                tax: String(snap.tax || ""),
                 descriptionItems: Array.isArray(snap.descriptionItems)
                   ? (snap.descriptionItems as MakerItem["descriptionItems"])
                   : undefined,
@@ -604,9 +608,26 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
     }
 
     const subTotal = running - discountsAmt;
-    const taxMatch = settings.tax.match(/(\d+)/);
-    const taxPct = taxMatch ? Number(taxMatch[1]) : 0;
-    const taxAmt = settings.hideTax ? 0 : (subTotal * taxPct) / 100;
+    const taxSetting = String(settings.tax || "").trim() || "GST 18%";
+    let taxPct = 0;
+    let taxAmt = 0;
+    let taxLabel = taxSetting;
+    if (!settings.hideTax) {
+      if (settings.useItemTax) {
+        taxAmt = items.reduce((sum, item) => {
+          const match = String(item.tax || "").match(/(\d+)/);
+          const pct = match ? Number(match[1]) : 0;
+          return sum + (itemBase(item) * pct) / 100;
+        }, 0);
+        taxLabel = "Item tax";
+        taxPct = subTotal > 0 ? Math.round((taxAmt / subTotal) * 1000) / 10 : 0;
+      } else {
+        const taxMatch = taxSetting.match(/(\d+)/);
+        taxPct = taxMatch ? Number(taxMatch[1]) : 0;
+        taxAmt = (subTotal * taxPct) / 100;
+        taxLabel = taxSetting;
+      }
+    }
     const finalPrice = Math.max(0, subTotal + taxAmt);
 
     return {
@@ -617,6 +638,8 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
       discountsAmt,
       subTotal,
       taxAmt,
+      taxPct,
+      taxLabel,
       finalPrice,
     };
   }, [items, settings]);
@@ -676,6 +699,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         warranty: row.warranty,
         sku: row.sku,
         priceType: row.priceType,
+        tax: row.tax,
         descriptionItems: row.descriptionItems,
         isCatalogPackage: row.isCatalogPackage,
       });
@@ -709,6 +733,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         warranty: itemRow.warranty,
         sku: itemRow.sku,
         priceType: itemRow.priceType,
+        tax: itemRow.tax,
         descriptionItems: itemRow.descriptionItems,
         isCatalogPackage: itemRow.isCatalogPackage,
       });
@@ -735,6 +760,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
           warranty: sub.warranty,
           sku: sub.sku,
           priceType: sub.priceType,
+          tax: sub.tax,
           descriptionItems: sub.descriptionItems,
           parentId,
         });
@@ -905,6 +931,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
             warranty: i.warranty,
             sku: i.sku || i.code,
             priceType: i.priceType,
+            tax: i.tax || "",
             descriptionItems: i.descriptionItems || [],
             collectionId: i.collectionId || null,
             collectionName: i.collectionName || null,
@@ -1584,8 +1611,6 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                     ["Additional Charges", analysis.additionalCharges],
                     ["Discounts", analysis.discountsAmt],
                     ["Sub Total", analysis.subTotal],
-                    ["Tax", analysis.taxAmt],
-                    ["Final Price", analysis.finalPrice],
                   ] as const
                 ).map(([label, value]) => (
                   <div
@@ -1598,6 +1623,42 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                     </span>
                   </div>
                 ))}
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="text-gray-600">Tax</span>
+                  <select
+                    value={settings.tax || "GST 18%"}
+                    onChange={(e) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        tax: e.target.value,
+                        hideTax: false,
+                      }))
+                    }
+                    className="h-7 max-w-[9.5rem] rounded-md border border-gray-200 bg-white px-1.5 text-[11px] font-medium text-gray-800"
+                  >
+                    {["GST 0%", "GST 5%", "GST 12%", "GST 18%", "GST 28%"].map(
+                      (opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      )
+                    )}
+                  </select>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-sm">
+                  <span className="text-gray-600">
+                    {analysis.taxLabel || "Tax amount"}
+                  </span>
+                  <span className="min-w-[72px] rounded-md bg-gray-100 px-2 py-1 text-right text-xs font-medium text-gray-800">
+                    {formatInr(analysis.taxAmt)}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-sm font-semibold">
+                  <span className="text-gray-800">Final Price</span>
+                  <span className="min-w-[72px] rounded-md bg-gray-100 px-2 py-1 text-right text-xs text-gray-900">
+                    {formatInr(analysis.finalPrice)}
+                  </span>
+                </div>
               </div>
             ) : null}
           </div>
@@ -1935,6 +1996,10 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                   isCatalogPackage: i.isCatalogPackage,
                 }))}
                 itemsTotal={analysis.finalPrice}
+                itemsSubTotal={analysis.subTotal}
+                taxAmount={analysis.taxAmt}
+                taxPercent={analysis.taxPct}
+                taxLabel={analysis.taxLabel}
                 blocks={layoutBlocks}
                 freeImages={freeImages}
                 onBlocksChange={setLayoutBlocks}
@@ -1967,7 +2032,6 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                 <button type="button" onClick={() => addSection("preparedFor")} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">Prepared for only</button>
                 <button type="button" onClick={() => addSection("heading")} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">Estimate heading</button>
                 <button type="button" onClick={() => addSection("items")} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">Items table</button>
-                <button type="button" onClick={() => addSection("summary")} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">Summary table</button>
                 <button type="button" onClick={() => addSection("payment")} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">Payment Plan</button>
                 <button type="button" onClick={() => addSection("bank")} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">Bank Details</button>
                 <button type="button" onClick={() => addSection("terms")} className="flex w-full items-center gap-2 px-4 py-2 text-left text-sm text-gray-800 hover:bg-gray-50">Terms & Conditions</button>

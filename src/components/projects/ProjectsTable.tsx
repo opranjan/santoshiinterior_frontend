@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table";
 import { customersApi, leadsApi, projectsApi, storesApi, telephonyApi, usersApi, vendorsApi } from "@/services/crmApi";
 import { useAuth } from "@/context/AuthContext";
+import { useStoreScope } from "@/context/StoreContext";
 import { hasAnyPermission } from "@/lib/permissions";
 import { enumToLabel, labelToEnum } from "@/lib/mappers";
 import { projectFormFromLead } from "@/lib/leadToProjectForm";
@@ -356,8 +357,14 @@ export default function ProjectsTable() {
   >([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const { storeId: scopedStoreId, storeName: scopedStoreName, canSelectStore } =
+    useStoreScope();
   const [search, setSearch] = useState("");
-  const [storeFilter, setStoreFilter] = useState("All Stores");
+  const [storeFilter, setStoreFilter] = useState(
+    scopedStoreId && scopedStoreName !== "All Stores"
+      ? scopedStoreName
+      : "All Stores"
+  );
   const [statusFilter, setStatusFilter] = useState<"All" | ProjectStatus>(
     "All"
   );
@@ -632,6 +639,14 @@ export default function ProjectsTable() {
     const set = new Set([1, pageCount, page, page - 1, page + 1, page - 2, page + 2]);
     return [...set].filter((n) => n >= 1 && n <= pageCount).sort((a, b) => a - b);
   }, [page, pageCount]);
+
+  useEffect(() => {
+    if (scopedStoreId && scopedStoreName !== "All Stores") {
+      setStoreFilter(scopedStoreName);
+    } else if (!scopedStoreId) {
+      setStoreFilter("All Stores");
+    }
+  }, [scopedStoreId, scopedStoreName]);
 
   useEffect(() => {
     setPage(1);
@@ -1070,7 +1085,17 @@ export default function ProjectsTable() {
               className={`${fieldClass} pl-10`}
             />
           </div>
-          <select value={storeFilter} onChange={(e) => setStoreFilter(e.target.value)} className={`${selectClass} lg:w-44`}>
+          <select
+            value={storeFilter}
+            onChange={(e) => setStoreFilter(e.target.value)}
+            disabled={Boolean(scopedStoreId) && canSelectStore}
+            className={`${selectClass} lg:w-44`}
+            title={
+              scopedStoreId
+                ? "Controlled by the store filter in the header"
+                : undefined
+            }
+          >
             {["All Stores", ...storeOptions.map((s) => s.name)].map((s) => (
               <option key={s} value={s}>
                 {s}

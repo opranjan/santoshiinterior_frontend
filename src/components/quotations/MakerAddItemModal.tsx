@@ -181,7 +181,7 @@ function draftFromResult(
   collectionId = ""
 ): Draft {
   return {
-    area: item.area || "All Area",
+    area: "All Area",
     category: item.category || "",
     subCategory: item.subCategory || "",
     code: item.code || "",

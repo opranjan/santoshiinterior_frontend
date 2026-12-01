@@ -50,6 +50,8 @@ export type CatalogRow = {
   description: string;
   rate: string;
   model: string;
+  /** Area size label, e.g. "120 (SQ.FT)" */
+  area?: string;
   pictures: CatalogPicture[];
   /** Nested items shown in the Description column (one catalog → many items). */
   lineItems?: CatalogLineItem[];
@@ -441,6 +443,7 @@ export function createEmptyCatalogRow(pageId: string, sr: number): CatalogRow {
     pageId,
     sr,
     model: `E${sr}`,
+    area: "",
     rate: "",
     description: "",
     pictures: [],

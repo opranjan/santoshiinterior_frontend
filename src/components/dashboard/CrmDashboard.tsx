@@ -21,9 +21,10 @@ import {
 import { PageSkeleton } from "@/components/ui/loader/CrmLoader";
 import CrmDashboardCharts from "@/components/dashboard/CrmDashboardCharts";
 import DashboardTaskBoards from "@/components/dashboard/DashboardTaskBoards";
-import { dashboardApi, storesApi, type DashboardDto } from "@/services/crmApi";
+import { dashboardApi, type DashboardDto } from "@/services/crmApi";
 import { enumToLabel, formatDate } from "@/lib/mappers";
 import { useAuth } from "@/context/AuthContext";
+import { useStoreScope } from "@/context/StoreContext";
 import {
   hasAnyPermission,
   canAccessAllStores,
@@ -117,30 +118,16 @@ function quotationBadgeColor(status: string) {
 export default function CrmDashboard() {
   const { user } = useAuth();
   const orgView = canAccessAllStores(user);
-  const [storeFilterId, setStoreFilterId] = useState(
-    orgView ? "" : user?.storeId || ""
-  );
-  const [stores, setStores] = useState<Array<{ id: string; name: string }>>([]);
+  const {
+    storeId: storeFilterId,
+    setStoreId: setStoreFilterId,
+    stores,
+    canSelectStore,
+    storeName,
+  } = useStoreScope();
   const [stats, setStats] = useState<DashboardDto | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
-  useEffect(() => {
-    if (!orgView && user?.storeId) {
-      setStoreFilterId(user.storeId);
-    }
-  }, [orgView, user?.storeId]);
-
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await storesApi.list({ limit: 100 });
-        setStores(res.items.map((s) => ({ id: s.id, name: s.name })));
-      } catch {
-        /* optional filter */
-      }
-    })();
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -148,6 +135,7 @@ export default function CrmDashboard() {
       try {
         setLoading(true);
         setError("");
+        // storeId is also injected by api layer; pass explicitly for clarity
         const data = await dashboardApi.get(storeFilterId || undefined);
         if (!cancelled) setStats(data);
       } catch (err) {
@@ -286,7 +274,7 @@ export default function CrmDashboard() {
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              {orgView ? (
+              {canSelectStore ? (
                 <select
                   value={storeFilterId}
                   onChange={(e) => setStoreFilterId(e.target.value)}
@@ -301,9 +289,9 @@ export default function CrmDashboard() {
                     </option>
                   ))}
                 </select>
-              ) : stores[0] ? (
+              ) : storeName && storeName !== "All Stores" ? (
                 <span className="rounded-lg border border-white/20 bg-white/10 px-3 py-2 text-sm text-white">
-                  {stores[0].name}
+                  {storeName}
                 </span>
               ) : null}
               {hasAnyPermission(user, ["sales.manage", "sales.full", "leads.manage"]) ? (

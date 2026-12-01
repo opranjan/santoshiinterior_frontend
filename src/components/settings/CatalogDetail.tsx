@@ -982,6 +982,35 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
     setConfirmDeleteId(id);
   };
 
+  const duplicateItem = async (id: string) => {
+    if (!catalog) return;
+    const item = items.find((i) => i.id === id);
+    try {
+      setSaving(true);
+      setError("");
+      const created = await quotationCatalogsApi.duplicateItem(catalog.id, id);
+      const savedItem = created as unknown as CatalogItem;
+      const nextItems = [savedItem, ...items];
+      setCatalog({
+        ...catalog,
+        catalogItems: nextItems,
+        items: nextItems.length,
+      });
+      setNotice(`Duplicated “${item?.name || "item"}”`);
+      window.setTimeout(() => setNotice(""), 1800);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Failed to duplicate item"
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const confirmDeleteItem = async () => {
     if (!catalog || !confirmDeleteId) return;
     const item = items.find((i) => i.id === confirmDeleteId);
@@ -1285,6 +1314,7 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
                         { label: "Information", className: "w-28" },
                         { label: "Image", className: "w-24" },
                         { label: "Item Name", className: "min-w-[160px]" },
+                        { label: "Area (sq.ft)", className: "w-28" },
                         { label: "Model", className: "w-28" },
                         { label: "Vendor", className: "min-w-[140px]" },
                         { label: "Description", className: "min-w-[200px]" },
@@ -1349,6 +1379,11 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
                           </td>
                           <td className="px-3 py-3.5 text-sm font-semibold text-gray-900 dark:text-white/90">
                             {item.name || "—"}
+                          </td>
+                          <td className="px-3 py-3.5 text-sm text-gray-700 dark:text-gray-300">
+                            {Number(catalog.areaSize) > 0
+                              ? Number(catalog.areaSize).toLocaleString("en-IN")
+                              : "—"}
                           </td>
                           <td className="px-3 py-3.5 text-sm text-gray-700 dark:text-gray-300">
                             {(catalog.model || "").trim() || "—"}
@@ -1447,6 +1482,36 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
                               </button>
                               <button
                                 type="button"
+                                disabled={saving}
+                                onClick={() => void duplicateItem(item.id)}
+                                className="inline-flex h-8 items-center gap-1 rounded-lg border border-gray-200 px-2 text-xs font-medium text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                              >
+                                <svg
+                                  width="13"
+                                  height="13"
+                                  viewBox="0 0 24 24"
+                                  fill="none"
+                                >
+                                  <rect
+                                    x="8"
+                                    y="8"
+                                    width="11"
+                                    height="11"
+                                    rx="1.5"
+                                    stroke="currentColor"
+                                    strokeWidth="1.8"
+                                  />
+                                  <path
+                                    d="M5 15V6.5A1.5 1.5 0 016.5 5H15"
+                                    stroke="currentColor"
+                                    strokeWidth="1.8"
+                                    strokeLinecap="round"
+                                  />
+                                </svg>
+                                Duplicate
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => setConfirmDeleteId(item.id)}
                                 className="inline-flex h-8 items-center gap-1 rounded-lg border border-red-100 bg-red-50 px-2 text-xs font-medium text-red-500 hover:bg-red-100"
                               >
@@ -1473,7 +1538,7 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
                     {pagedItems.length === 0 && (
                       <tr>
                         <td
-                          colSpan={11}
+                          colSpan={13}
                           className="px-4 py-14 text-center text-sm text-gray-500"
                         >
                           {search.trim()
@@ -1625,6 +1690,12 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
                       {(catalog.model || "").trim() ? (
                         <span className="inline-flex items-center rounded-full bg-white px-2.5 py-1 text-xs font-medium text-gray-700 ring-1 ring-gray-200">
                           Model · {catalog.model}
+                        </span>
+                      ) : null}
+                      {Number(catalog.areaSize) > 0 ? (
+                        <span className="inline-flex items-center rounded-full bg-white px-2.5 py-1 text-xs font-medium text-gray-700 ring-1 ring-gray-200">
+                          Area · {Number(catalog.areaSize).toLocaleString("en-IN")}{" "}
+                          sq.ft
                         </span>
                       ) : null}
                       {(catalog.code || "").trim() ? (

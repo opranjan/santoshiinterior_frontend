@@ -5,6 +5,7 @@ import UserDropdown from "@/components/header/UserDropdown";
 import PanelTutorialButton from "@/components/training/PanelTutorialButton";
 import { useAuth } from "@/context/AuthContext";
 import { useSidebar } from "@/context/SidebarContext";
+import { useStoreScope } from "@/context/StoreContext";
 import { isCasualPanelUser, isHrPanelUser, isIsolatedShellUser } from "@/lib/permissions";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -13,6 +14,7 @@ import React, { useState ,useEffect,useRef} from "react";
 const AppHeader: React.FC = () => {
   const [isApplicationMenuOpen, setApplicationMenuOpen] = useState(false);
   const { user } = useAuth();
+  const { storeId, stores, canSelectStore, setStoreId, storeName } = useStoreScope();
   const partner = isIsolatedShellUser(user);
   const hrPanel = isHrPanelUser(user);
   const casualPanel = isCasualPanelUser(user);
@@ -237,6 +239,26 @@ const AppHeader: React.FC = () => {
           } items-center justify-between w-full gap-4 px-5 py-4 shadow-theme-md lg:justify-end lg:px-0 lg:shadow-none`}
         >
           <div className="flex items-center gap-2 2xsm:gap-3">
+            {!partner && !hrPanel && !casualPanel && canSelectStore ? (
+              <select
+                value={storeId}
+                onChange={(e) => setStoreId(e.target.value)}
+                aria-label="Filter CRM by store"
+                className="h-10 max-w-[11rem] rounded-lg border border-gray-200 bg-transparent px-2.5 text-sm text-gray-800 shadow-theme-xs focus:border-brand-300 focus:outline-hidden focus:ring-3 focus:ring-brand-500/10 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 sm:max-w-[14rem]"
+                title="CRM data is filtered by this store"
+              >
+                <option value="">All Stores</option>
+                {stores.map((store) => (
+                  <option key={store.id} value={store.id}>
+                    {store.name}
+                  </option>
+                ))}
+              </select>
+            ) : !partner && !hrPanel && !casualPanel && storeName && storeName !== "All Stores" ? (
+              <span className="hidden h-10 items-center rounded-lg border border-gray-200 px-3 text-sm text-gray-700 dark:border-gray-700 dark:text-gray-300 sm:inline-flex">
+                {storeName}
+              </span>
+            ) : null}
             <PanelTutorialButton />
             {hrPanel || casualPanel ? null : <ThemeToggleButton />}
             <NotificationDropdown />

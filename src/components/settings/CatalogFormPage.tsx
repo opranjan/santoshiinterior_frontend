@@ -48,6 +48,7 @@ export default function CatalogFormPage({ catalogId }: Props) {
   const [formDescription, setFormDescription] = useState("");
   const [formCode, setFormCode] = useState("");
   const [formModel, setFormModel] = useState("");
+  const [formAreaSize, setFormAreaSize] = useState("");
   const [formCoverImage, setFormCoverImage] = useState("");
   const [formStatus, setFormStatus] = useState<CatalogStatus>("ACTIVE");
   const [pendingCoverFile, setPendingCoverFile] = useState<File | null>(null);
@@ -72,6 +73,9 @@ export default function CatalogFormPage({ catalogId }: Props) {
           setFormDescription(row.description || "");
           setFormCode(row.code || "");
           setFormModel(row.model || "");
+          setFormAreaSize(
+            Number(row.areaSize) > 0 ? String(row.areaSize) : ""
+          );
           setFormCoverImage(row.coverImage || "");
           setFormStatus(row.status || "ACTIVE");
           setFormCollectionId(row.collectionId || "");
@@ -80,6 +84,7 @@ export default function CatalogFormPage({ catalogId }: Props) {
           const seq = String(normalized.catalogs.length + 1).padStart(3, "0");
           setFormCode(`CAT-${year}-${seq}`);
           setFormModel("");
+          setFormAreaSize("");
           setFormStatus("ACTIVE");
           setFormCollectionId(collectionIdParam);
         }
@@ -142,6 +147,7 @@ export default function CatalogFormPage({ catalogId }: Props) {
         code: formCode.trim(),
         description: formDescription.trim(),
         model: formModel.trim(),
+        areaSize: Number(formAreaSize) || 0,
         coverImage: formCoverImage.startsWith("blob:")
           ? undefined
           : formCoverImage.trim() || undefined,
@@ -342,6 +348,18 @@ export default function CatalogFormPage({ catalogId }: Props) {
                     onChange={(e) => setFormModel(e.target.value)}
                     className={fieldClass}
                     placeholder='e.g. "A1 Essential Series"'
+                  />
+                </div>
+                <div>
+                  <Label>Area size (sq.ft)</Label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={formAreaSize}
+                    onChange={(e) => setFormAreaSize(e.target.value)}
+                    className={fieldClass}
+                    placeholder="e.g. 120"
                   />
                 </div>
                 <div>

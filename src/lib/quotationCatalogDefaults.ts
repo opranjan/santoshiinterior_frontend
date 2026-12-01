@@ -87,6 +87,8 @@ export type CatalogRecord = {
   description: string;
   /** Catalog-level model / series */
   model?: string;
+  /** Area size in sq.ft */
+  areaSize?: number;
   coverImage?: string;
   status?: CatalogStatus;
   items: number;
@@ -319,6 +321,7 @@ function normalizeCatalogRecord(c: Partial<CatalogRecord> & { id?: string }): Ca
     category: String(c.category || ""),
     description: String(c.description || ""),
     model: String(c.model || ""),
+    areaSize: Number(c.areaSize) || 0,
     coverImage: c.coverImage || undefined,
     status:
       c.status === "DRAFT" || c.status === "ARCHIVED" || c.status === "ACTIVE"

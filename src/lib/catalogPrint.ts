@@ -236,9 +236,10 @@ const PRINT_STYLES = `
   }
   .variant-blue .catalog-table td { background: #fff !important; }
   .col-sr { width: 10mm; text-align: center; font-weight: 800; }
-  .col-rate { width: 28mm; text-align: center; font-weight: 700; }
-  .col-model { width: 22mm; text-align: center; font-weight: 800; }
-  .col-pics { width: 32%; }
+  .col-rate { width: 26mm; text-align: center; font-weight: 700; }
+  .col-model { width: 18mm; text-align: center; font-weight: 800; }
+  .col-area { width: 22mm; text-align: center; font-weight: 700; }
+  .col-pics { width: 34%; }
   .catalog-desc-cell {
     padding: 1.5mm !important;
     vertical-align: top;
@@ -315,7 +316,8 @@ const PRINT_STYLES = `
   }
   .catalog-hero-pic {
     width: 100%;
-    max-height: 42mm;
+    max-height: 78mm;
+    min-height: 52mm;
     object-fit: cover;
     border: 0.3mm solid #e2b84c;
     display: block;
@@ -328,9 +330,11 @@ const PRINT_STYLES = `
     justify-content: flex-start;
   }
   .pic-grid img {
-    height: 18mm;
-    width: auto;
-    max-width: 28mm;
+    height: auto;
+    width: 100%;
+    max-width: 70mm;
+    max-height: 78mm;
+    min-height: 52mm;
     object-fit: cover;
     border: 0.6px solid #e2b84c;
   }

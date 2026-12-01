@@ -96,7 +96,6 @@ export function createDefaultLayout(opts?: {
     },
     { id: `blk-heading-${t}`, type: "heading", text: "Estimate" },
     { id: `blk-items-${t}`, type: "items" },
-    { id: `blk-summary-${t}`, type: "summary" },
     {
       id: `blk-pay-${t}`,
       type: "payment",
@@ -971,6 +970,10 @@ type Props = {
   clientName: string;
   items: MakerItemLite[];
   itemsTotal: number;
+  itemsSubTotal?: number;
+  taxAmount?: number;
+  taxLabel?: string;
+  taxPercent?: number;
   blocks: FlowBlock[];
   freeImages: FreeImageBlock[];
   onBlocksChange: React.Dispatch<React.SetStateAction<FlowBlock[]>>;
@@ -981,6 +984,10 @@ export default function MakerLayoutCanvas({
   clientName,
   items,
   itemsTotal,
+  itemsSubTotal,
+  taxAmount = 0,
+  taxLabel = "Tax",
+  taxPercent = 0,
   blocks,
   freeImages,
   onBlocksChange,
@@ -1358,6 +1365,10 @@ export default function MakerLayoutCanvas({
                         <th className="border border-neutral-900 px-3 py-2.5 text-right">
                           Price
                         </th>
+                        <th className="border border-neutral-900 px-3 py-2.5 text-right">
+                          GST
+                          {taxPercent > 0 ? ` ${taxPercent}%` : ""}
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1370,6 +1381,10 @@ export default function MakerLayoutCanvas({
                             ? item.descriptionItems || []
                             : [];
                         const lineTotal = item.qty * item.unitPrice;
+                        const lineGst =
+                          taxPercent > 0
+                            ? (lineTotal * taxPercent) / 100
+                            : 0;
                         return (
                           <tr
                             key={item.id}
@@ -1476,6 +1491,11 @@ export default function MakerLayoutCanvas({
                             <td className="border border-neutral-300 px-3 py-2.5 text-right align-middle font-semibold">
                               ₹ {Math.round(lineTotal).toLocaleString("en-IN")}
                             </td>
+                            <td className="border border-neutral-300 px-3 py-2.5 text-right align-middle font-medium text-neutral-800">
+                              {lineGst > 0
+                                ? `₹ ${Math.round(lineGst).toLocaleString("en-IN")}`
+                                : "—"}
+                            </td>
                           </tr>
                         );
                       })}
@@ -1495,126 +1515,8 @@ export default function MakerLayoutCanvas({
         </div>
       );
     } else if (block.type === "summary") {
-      body = (
-        <div className="quotation-section quotation-summary-table">
-          <h3 className="quotation-section-title mb-2 text-sm font-semibold uppercase tracking-[0.12em] text-neutral-900">
-            Summary
-          </h3>
-          <div className="overflow-hidden rounded-sm border border-neutral-900">
-            <table className="w-full border-collapse text-left text-sm">
-              <thead>
-                <tr className="bg-neutral-900 text-[11px] font-semibold uppercase tracking-wide text-white">
-                  <th className="border border-neutral-900 px-3 py-2.5">S.No</th>
-                  <th className="border border-neutral-900 px-3 py-2.5">Name</th>
-                  <th className="border border-neutral-900 px-3 py-2.5 text-center">
-                    Quantity
-                  </th>
-                  <th className="border border-neutral-900 px-3 py-2.5 text-center">
-                    Price
-                  </th>
-                  <th className="border border-neutral-900 px-3 py-2.5 text-center">
-                    Discount
-                  </th>
-                  <th className="border border-neutral-900 px-3 py-2.5 text-right">
-                    Total
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map((item, idx) => {
-                  const nested =
-                    item.isCatalogPackage ||
-                    (Array.isArray(item.descriptionItems) &&
-                      item.descriptionItems.length > 0)
-                      ? item.descriptionItems || []
-                      : [];
-                  const lineTotal = item.qty * item.unitPrice;
-                  return (
-                    <Fragment key={item.id}>
-                      <tr
-                        className={
-                          idx % 2 === 0 ? "bg-white" : "bg-neutral-50"
-                        }
-                      >
-                        <td className="border border-neutral-300 px-3 py-2.5 align-middle text-neutral-600">
-                          {idx + 1}
-                        </td>
-                        <td className="border border-neutral-300 px-3 py-2.5 align-middle font-semibold text-neutral-900">
-                          {item.name || item.description || "Item"}
-                          {item.model ? (
-                            <span className="ml-1.5 text-[11px] font-medium uppercase tracking-wide text-neutral-500">
-                              · Model {item.model}
-                            </span>
-                          ) : null}
-                        </td>
-                        <td className="border border-neutral-300 px-3 py-2.5 align-middle text-center">
-                          {item.qty}
-                        </td>
-                        <td className="border border-neutral-300 px-3 py-2.5 align-middle text-center">
-                          ₹ {item.unitPrice.toLocaleString("en-IN")}
-                        </td>
-                        <td className="border border-neutral-300 px-3 py-2.5 align-middle text-center">
-                          —
-                        </td>
-                        <td className="border border-neutral-300 px-3 py-2.5 align-middle text-right font-semibold">
-                          ₹ {Math.round(lineTotal).toLocaleString("en-IN")}
-                        </td>
-                      </tr>
-                      {nested.map((row, rowIdx) => {
-                        const nestedPrice = Number(row.price) || 0;
-                        const nestedTotal = nestedPrice * (item.qty || 1);
-                        return (
-                          <tr
-                            key={row.id || `${item.id}-sum-${rowIdx}`}
-                            className="quotation-summary-breakdown bg-[#faf8f4]"
-                          >
-                            <td className="border border-neutral-300 px-3 py-2 align-middle text-center text-[11px] text-neutral-500">
-                              {idx + 1}.{rowIdx + 1}
-                            </td>
-                            <td className="border border-neutral-300 px-3 py-2 align-middle pl-6 text-[12px] text-neutral-700">
-                              <span className="font-medium text-neutral-800">
-                                {row.name || "Item"}
-                              </span>
-                              {row.warranty ? (
-                                <span className="ml-2 text-[11px] text-neutral-500">
-                                  Warranty {row.warranty}
-                                </span>
-                              ) : null}
-                            </td>
-                            <td className="border border-neutral-300 px-3 py-2 align-middle text-center text-[12px] text-neutral-600">
-                              {item.qty}
-                            </td>
-                            <td className="border border-neutral-300 px-3 py-2 align-middle text-center text-[12px] text-neutral-600">
-                              ₹ {nestedPrice.toLocaleString("en-IN")}
-                            </td>
-                            <td className="border border-neutral-300 px-3 py-2 align-middle text-center text-neutral-400">
-                              —
-                            </td>
-                            <td className="border border-neutral-300 px-3 py-2 align-middle text-right text-[12px] text-neutral-700">
-                              ₹ {Math.round(nestedTotal).toLocaleString("en-IN")}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </Fragment>
-                  );
-                })}
-                <tr className="bg-neutral-100">
-                  <td
-                    colSpan={5}
-                    className="border border-neutral-300 px-3 py-2.5 align-middle text-right font-semibold text-neutral-900"
-                  >
-                    Final Total
-                  </td>
-                  <td className="border border-neutral-300 px-3 py-2.5 align-middle text-right font-semibold text-neutral-900">
-                    ₹ {Math.round(itemsTotal).toLocaleString("en-IN")}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-      );
+      // Summary table hidden for now — GST is shown on the Estimate items table.
+      body = null;
     } else if (block.type === "payment") {
       const rows =
         Array.isArray(block.rows) && block.rows.length
@@ -1870,6 +1772,9 @@ export default function MakerLayoutCanvas({
         </div>
       );
     }
+
+    // Summary is hidden for now (GST lives on the Estimate items table).
+    if (body == null && block.type === "summary") return null;
 
     const isImageBlock = block.type === "image";
     const isHalfImage = block.type === "image" && block.size === "half";

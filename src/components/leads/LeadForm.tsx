@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { leadsApi, storesApi } from "@/services/crmApi";
 import { ApiError } from "@/lib/api";
+import { useStoreScope } from "@/context/StoreContext";
 
 const leadSourceOptions = [
   "Walk-in",
@@ -101,12 +102,13 @@ function Section({
 
 export default function LeadForm() {
   const router = useRouter();
+  const { storeId: scopedStoreId } = useStoreScope();
   const [storeOptions, setStoreOptions] = useState<{ value: string; label: string }[]>([]);
   const [clientName, setClientName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
   const [alternatePhone, setAlternatePhone] = useState("");
-  const [storeId, setStoreId] = useState("");
+  const [storeId, setStoreId] = useState(scopedStoreId || "");
   const [source, setSource] = useState("");
   const [clientAddress, setClientAddress] = useState("");
   const [status, setStatus] = useState("NEW");
@@ -132,12 +134,18 @@ export default function LeadForm() {
             label: `${s.name} (${s.city})`,
           }))
         );
-        if (data.items[0]) setStoreId(data.items[0].id);
+        setStoreId((prev) => {
+          if (prev) return prev;
+          if (scopedStoreId && data.items.some((s) => s.id === scopedStoreId)) {
+            return scopedStoreId;
+          }
+          return data.items[0]?.id || "";
+        });
       } catch {
         /* form can still submit without store */
       }
     })();
-  }, []);
+  }, [scopedStoreId]);
 
   const canSave = Boolean(clientName.trim() && phone.trim());
 

@@ -32,6 +32,7 @@ import BulkLeadActionsModal, {
 import ConvertLeadToProjectModal from "@/components/leads/ConvertLeadToProjectModal";
 import LeadColumnFilterMenu from "@/components/leads/LeadColumnFilterMenu";
 import { useAuth } from "@/context/AuthContext";
+import { useStoreScope } from "@/context/StoreContext";
 import { hasAnyPermission } from "@/lib/permissions";
 import DatePickerField from "@/components/form/DatePickerField";
 import { toastError, toastSuccess, toastWarning } from "@/components/ui/toast/ToastHost";
@@ -570,7 +571,8 @@ export default function LeadsTable() {
     "messages.send",
   ]);
   const searchParams = useSearchParams();
-  const storeFilterId = searchParams.get("storeId") || "";
+  const { storeId: scopedStoreId } = useStoreScope();
+  const storeFilterId = searchParams.get("storeId") || scopedStoreId || "";
   const [storeFilterName, setStoreFilterName] = useState("");
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);

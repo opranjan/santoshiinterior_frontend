@@ -34,7 +34,7 @@ type HubProps = {
   fullHeight?: boolean;
 };
 
-type ViewMode = WhatsAppViewMode;
+type ViewMode = WhatsAppViewMode | "archive";
 
 const EMPTY_MESSAGES: LeadMessageDto[] = [];
 
@@ -138,6 +138,10 @@ export default function WhatsAppCommunicationHub({
 }: HubProps) {
   const { user } = useAuth();
   const viewModes = useMemo(() => allowedWhatsAppViews(user), [user]);
+  const hubTabs = useMemo<ViewMode[]>(
+    () => (viewModes.length ? [...viewModes, "archive"] : []),
+    [viewModes]
+  );
   const [inbox, setInbox] = useState<WhatsAppInboxItemDto[]>([]);
   const [loadingInbox, setLoadingInbox] = useState(true);
   const [inboxError, setInboxError] = useState<string | null>(null);
@@ -146,13 +150,13 @@ export default function WhatsAppCommunicationHub({
   const [viewMode, setViewMode] = useState<ViewMode>("lead");
 
   useEffect(() => {
-    if (!viewModes.length) return;
-    if (!viewModes.includes(viewMode)) {
-      setViewMode(viewModes[0]);
+    if (!hubTabs.length) return;
+    if (!hubTabs.includes(viewMode)) {
+      setViewMode(hubTabs[0]);
       setStageFilter("");
       setInbox([]);
     }
-  }, [viewMode, viewModes]);
+  }, [viewMode, hubTabs]);
   const [stageFilter, setStageFilter] = useState("");
   const [activeLeadId, setActiveLeadId] = useState<string | null>(
     selectedLeadIdProp || selectedLeadProp?.id || null
@@ -163,6 +167,8 @@ export default function WhatsAppCommunicationHub({
   const [loadingChat, setLoadingChat] = useState(false);
   const [promotingId, setPromotingId] = useState<string | null>(null);
   const [pendingPromote, setPendingPromote] = useState<WhatsAppInboxItemDto | null>(null);
+  const [archivingId, setArchivingId] = useState<string | null>(null);
+  const [pendingArchive, setPendingArchive] = useState<WhatsAppInboxItemDto | null>(null);
   const [chatError, setChatError] = useState<string | null>(null);
   const inboxRequestId = useRef(0);
 
@@ -172,7 +178,7 @@ export default function WhatsAppCommunicationHub({
   }, [search]);
 
   const loadInbox = useCallback(async (silent = false) => {
-    if (!viewModes.includes(viewMode)) {
+    if (!hubTabs.includes(viewMode)) {
       setInbox([]);
       setLoadingInbox(false);
       return;
@@ -188,7 +194,9 @@ export default function WhatsAppCommunicationHub({
           ? { projectStatus: stageFilter || undefined }
           : viewMode === "campaign"
             ? { campaignType: stageFilter || undefined }
-            : { leadStatus: stageFilter || undefined }),
+            : viewMode === "archive" || viewMode === "vendor"
+              ? {}
+              : { leadStatus: stageFilter || undefined }),
       });
       if (requestId !== inboxRequestId.current) return;
       setInbox(rows);
@@ -199,7 +207,7 @@ export default function WhatsAppCommunicationHub({
     } finally {
       if (requestId === inboxRequestId.current) setLoadingInbox(false);
     }
-  }, [debouncedSearch, viewMode, stageFilter, viewModes]);
+  }, [debouncedSearch, viewMode, stageFilter, hubTabs]);
 
   useEffect(() => {
     void loadInbox(false);
@@ -368,6 +376,51 @@ export default function WhatsAppCommunicationHub({
     }
   };
 
+  const archiveProfile = async (item: WhatsAppInboxItemDto) => {
+    const key = item.contactId || item.id;
+    setArchivingId(key);
+    setChatError(null);
+    try {
+      await leadsApi.archiveMessagingProfile({
+        contactId: item.contactId || undefined,
+        leadId: item.id,
+        phone: item.phone,
+        clientName: item.clientName,
+      });
+      setPendingArchive(null);
+      setInbox((prev) =>
+        prev.filter((row) => row.id !== item.id && row.contactId !== item.contactId)
+      );
+      if (activeLeadId === item.id) closeChat();
+      void loadInbox(true);
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : "Could not archive chat");
+    } finally {
+      setArchivingId(null);
+    }
+  };
+
+  const restoreProfile = async (item: WhatsAppInboxItemDto) => {
+    const key = item.contactId || item.id;
+    setArchivingId(key);
+    setChatError(null);
+    try {
+      await leadsApi.restoreMessagingProfile({
+        contactId: item.contactId || undefined,
+        leadId: item.id,
+      });
+      setInbox((prev) =>
+        prev.filter((row) => row.id !== item.id && row.contactId !== item.contactId)
+      );
+      if (activeLeadId === item.id) closeChat();
+      void loadInbox(true);
+    } catch (err) {
+      setChatError(err instanceof Error ? err.message : "Could not restore chat");
+    } finally {
+      setArchivingId(null);
+    }
+  };
+
   const showChat = Boolean(loadedLead?.id && loadedLead.phone?.trim());
   const mobileChatOpen = showChat && !selectedLeadProp;
 
@@ -380,9 +433,12 @@ export default function WhatsAppCommunicationHub({
       ? PROJECT_STAGES
       : viewMode === "campaign"
         ? CAMPAIGN_TYPES
-        : viewMode === "vendor"
+        : viewMode === "vendor" || viewMode === "archive"
           ? []
           : LEAD_STATUSES.map((s) => ({ value: s, label: enumToLabel(s) }));
+
+  const activeInboxItem =
+    inbox.find((row) => row.id === activeLeadId) || null;
 
   return (
     <div
@@ -395,15 +451,49 @@ export default function WhatsAppCommunicationHub({
           mobileChatOpen ? "hidden" : "flex"
         }`}
       >
-        <div className="shrink-0 space-y-2.5 border-b border-[#e9edef] px-3 py-3 dark:border-gray-800">
+        <div className="shrink-0 space-y-2 border-b border-[#e9edef] px-3 py-3 dark:border-gray-800">
           <div className="flex items-center gap-2 px-0.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#25d366]/15 text-[#128c7e]">
               <WhatsAppIcon className="h-4 w-4" />
             </div>
-            <h2 className="text-[15px] font-semibold text-[#111b21] dark:text-white/90">Chats</h2>
-            <span className="ml-auto text-[11px] text-[#667781]">
-              {inbox.length || ""}
-            </span>
+            <h2 className="text-[15px] font-semibold text-[#111b21] dark:text-white/90">
+              {viewMode === "archive" ? "Archive" : "Chats"}
+            </h2>
+            <span className="text-[11px] text-[#667781]">{inbox.length || ""}</span>
+            {viewModes.length ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setViewMode((prev) =>
+                    prev === "archive" ? viewModes[0] || "lead" : "archive"
+                  );
+                  setStageFilter("");
+                  setInbox([]);
+                }}
+                title={viewMode === "archive" ? "Back to chats" : "Open archive"}
+                className={`ml-auto inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[11px] font-medium transition ${
+                  viewMode === "archive"
+                    ? "bg-[#111b21] text-white dark:bg-white dark:text-[#111b21]"
+                    : "text-[#667781] hover:bg-[#f0f2f5] hover:text-[#111b21] dark:hover:bg-[#202c33] dark:hover:text-white"
+                }`}
+              >
+                <svg
+                  className="h-3.5 w-3.5"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  aria-hidden
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M3 7h18M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M10 11v6M14 11v6M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2"
+                  />
+                </svg>
+                {viewMode === "archive" ? "Chats" : "Archive"}
+              </button>
+            ) : null}
           </div>
 
           <div className="relative">
@@ -430,50 +520,54 @@ export default function WhatsAppCommunicationHub({
                   ? "Search campaign or name"
                   : viewMode === "vendor"
                     ? "Search vendor or phone"
+                    : viewMode === "archive"
+                      ? "Search archived chats"
                     : "Search name or project"
               }
               className="h-9 w-full rounded-lg border-0 bg-[#f0f2f5] pl-9 pr-3 text-sm text-[#111b21] placeholder:text-[#8696a0] focus:outline-none focus:ring-2 focus:ring-[#25d366]/30 dark:bg-[#202c33] dark:text-white/90"
             />
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {viewModes.length ? (
-            <div className="flex h-8 rounded-lg bg-[#f0f2f5] p-0.5 dark:bg-[#202c33]">
-              {viewModes.map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => {
-                    setViewMode(mode);
-                    setStageFilter("");
-                    setInbox([]);
-                  }}
-                  className={`rounded-md px-2.5 text-xs font-medium capitalize transition ${
-                    viewMode === mode
-                      ? "bg-white text-[#111b21] shadow-sm dark:bg-[#2a3942] dark:text-white"
-                      : "text-[#667781]"
-                  }`}
+          {viewMode !== "archive" && viewModes.length ? (
+            <div className="flex items-center gap-1.5">
+              <div className="flex h-8 min-w-0 flex-1 overflow-x-auto no-scrollbar rounded-lg bg-[#f0f2f5] p-0.5 dark:bg-[#202c33]">
+                {viewModes.map((mode) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    onClick={() => {
+                      setViewMode(mode);
+                      setStageFilter("");
+                      setInbox([]);
+                    }}
+                    className={`shrink-0 rounded-md px-2.5 text-xs font-medium capitalize transition ${
+                      viewMode === mode
+                        ? "bg-white text-[#111b21] shadow-sm dark:bg-[#2a3942] dark:text-white"
+                        : "text-[#667781]"
+                    }`}
+                  >
+                    {mode}
+                  </button>
+                ))}
+              </div>
+              {viewMode !== "vendor" ? (
+                <select
+                  value={stageFilter}
+                  onChange={(e) => setStageFilter(e.target.value)}
+                  className="h-8 w-[7.5rem] shrink-0 rounded-lg border-0 bg-[#f0f2f5] px-2 text-xs text-[#111b21] focus:outline-none focus:ring-2 focus:ring-[#25d366]/30 dark:bg-[#202c33] dark:text-gray-200"
                 >
-                  {mode}
-                </button>
-              ))}
+                  <option value="">
+                    {viewMode === "campaign" ? "All" : "All stages"}
+                  </option>
+                  {stageOptions.map((stage) => (
+                    <option key={stage.value} value={stage.value}>
+                      {stage.label}
+                    </option>
+                  ))}
+                </select>
+              ) : null}
             </div>
-            ) : null}
-            {viewMode !== "vendor" ? (
-            <select
-              value={stageFilter}
-              onChange={(e) => setStageFilter(e.target.value)}
-              className="h-8 min-w-0 flex-1 rounded-lg border-0 bg-[#f0f2f5] px-2 text-xs text-[#111b21] focus:outline-none focus:ring-2 focus:ring-[#25d366]/30 dark:bg-[#202c33] dark:text-gray-200"
-            >
-              <option value="">{viewMode === "campaign" ? "All campaigns" : "All stages"}</option>
-              {stageOptions.map((stage) => (
-                <option key={stage.value} value={stage.value}>
-                  {stage.label}
-                </option>
-              ))}
-            </select>
-            ) : null}
-          </div>
+          ) : null}
         </div>
 
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain no-scrollbar">
@@ -503,11 +597,14 @@ export default function WhatsAppCommunicationHub({
                   ? "No campaign chats. Ads and unknown WhatsApp numbers appear here — sales leads stay in Lead."
                   : viewMode === "vendor"
                     ? "No vendors with phone numbers yet. Add a phone on My Vendors to chat here."
+                    : viewMode === "archive"
+                      ? "No archived chats. Removed profiles appear here."
                     : "No leads match your filters."}
             </p>
           ) : (
             inbox.map((item) => {
               const active = item.id === activeLeadId;
+              const rowKey = item.contactId || item.id;
               const title =
                 item.displayTitle ||
                 (viewMode === "project"
@@ -522,15 +619,19 @@ export default function WhatsAppCommunicationHub({
                   ? item.assigneeName || "Unassigned"
                   : viewMode === "vendor"
                     ? item.phone || "Vendor"
+                    : viewMode === "archive"
+                      ? item.phone || "Archived"
                     : item.leadOwnerName || item.assigneeName || item.projectName || item.phone);
               const preview = item.lastMessage?.preview || "Start WhatsApp conversation";
-              const time = formatListTime(item.lastMessage?.createdAt || item.updatedAt);
+              const time = formatListTime(
+                item.deletedAt || item.lastMessage?.createdAt || item.updatedAt
+              );
 
               return (
                 <div
-                  key={item.projectId || item.id}
-                  className={`flex w-full items-start gap-3 border-b border-gray-50 px-4 py-3.5 text-left transition hover:bg-gray-50 dark:border-gray-800 dark:hover:bg-white/[0.03] ${
-                    active ? "bg-[#fce7ec] hover:bg-[#fce7ec] dark:bg-[#E85D75]/10" : ""
+                  key={item.projectId || item.contactId || item.id}
+                  className={`group flex w-full items-start gap-3 border-b border-gray-50 px-3 py-3 text-left transition hover:bg-[#f5f6f6] dark:border-gray-800 dark:hover:bg-white/[0.03] ${
+                    active ? "bg-[#f0f2f5] hover:bg-[#f0f2f5] dark:bg-[#202c33]" : ""
                   }`}
                 >
                   <button
@@ -539,13 +640,13 @@ export default function WhatsAppCommunicationHub({
                     className="flex min-w-0 flex-1 items-start gap-3 text-left"
                   >
                     <div
-                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold ${avatarColor(item.id)}`}
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[13px] font-semibold ${avatarColor(item.id)}`}
                     >
                       {initials(title)}
                     </div>
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 pt-0.5">
                       <div className="flex items-center justify-between gap-2">
-                        <p className="truncate text-[13.5px] font-semibold text-[#111b21] dark:text-white/90">
+                        <p className="truncate text-[14px] font-medium text-[#111b21] dark:text-white/90">
                           {title}
                         </p>
                         {time ? (
@@ -554,31 +655,77 @@ export default function WhatsAppCommunicationHub({
                       </div>
                       <p className="truncate text-[12px] text-[#667781]">{subtitle}</p>
                       <div className="mt-0.5 flex items-center justify-between gap-2">
-                        <p className="truncate text-[12px] text-[#8696a0]">{preview}</p>
+                        <p className="truncate text-[12.5px] text-[#8696a0]">{preview}</p>
                         {item.unreadCount > 0 ? (
-                          <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#0096fb] px-1.5 text-[10px] font-semibold text-white">
+                          <span className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-[#25d366] px-1.5 text-[10px] font-semibold text-white">
                             {item.unreadCount > 9 ? "9+" : item.unreadCount}
                           </span>
                         ) : null}
                       </div>
                     </div>
                   </button>
-                  {viewMode === "campaign" && item.canAddToLeads !== false ? (
-                    <button
-                      type="button"
-                      disabled={promotingId === (item.contactId || item.id)}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        event.stopPropagation();
-                        setPendingPromote(item);
-                      }}
-                      className="mt-0.5 shrink-0 rounded-md bg-[#128c7e] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#0e7368] disabled:opacity-60"
-                    >
-                      {promotingId === (item.contactId || item.id)
-                        ? "Adding…"
-                        : "Add to leads"}
-                    </button>
-                  ) : null}
+                  <div className="mt-1 flex shrink-0 items-center gap-1 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                    {viewMode === "campaign" && item.canAddToLeads !== false ? (
+                      <button
+                        type="button"
+                        disabled={promotingId === rowKey}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setPendingPromote(item);
+                        }}
+                        className="rounded-md bg-[#128c7e] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#0e7368] disabled:opacity-60"
+                      >
+                        {promotingId === rowKey ? "…" : "Add"}
+                      </button>
+                    ) : null}
+                    {viewMode === "archive" ? (
+                      <button
+                        type="button"
+                        disabled={archivingId === rowKey}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          void restoreProfile(item);
+                        }}
+                        className="rounded-md bg-[#128c7e] px-2 py-1 text-[11px] font-semibold text-white hover:bg-[#0e7368] disabled:opacity-60"
+                      >
+                        {archivingId === rowKey ? "…" : "Restore"}
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        disabled={archivingId === rowKey}
+                        onClick={(event) => {
+                          event.preventDefault();
+                          event.stopPropagation();
+                          setPendingArchive(item);
+                        }}
+                        title="Move to archive"
+                        aria-label="Move to archive"
+                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#8696a0] hover:bg-[#e9edef] hover:text-[#54656f] disabled:opacity-60 dark:hover:bg-[#2a3942]"
+                      >
+                        {archivingId === rowKey ? (
+                          "…"
+                        ) : (
+                          <svg
+                            className="h-4 w-4"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="1.8"
+                            aria-hidden
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              d="M3 7h18M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M10 11v6M14 11v6M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2"
+                            />
+                          </svg>
+                        )}
+                      </button>
+                    )}
+                  </div>
                 </div>
               );
             })
@@ -620,6 +767,21 @@ export default function WhatsAppCommunicationHub({
             campaignName={loadedLead.campaignName}
             hideCustomerPhone={viewMode === "project"}
             initialMessages={messages}
+            archived={viewMode === "archive" || Boolean(activeInboxItem?.archived)}
+            onArchiveProfile={
+              viewMode === "archive" || !activeInboxItem
+                ? undefined
+                : () => setPendingArchive(activeInboxItem)
+            }
+            onRestoreProfile={
+              viewMode === "archive" && activeInboxItem
+                ? () => void restoreProfile(activeInboxItem)
+                : undefined
+            }
+            archiveBusy={
+              archivingId ===
+              (activeInboxItem?.contactId || activeInboxItem?.id || null)
+            }
             onRefresh={() => {
               void loadInbox(true);
               onRefresh?.();
@@ -635,6 +797,41 @@ export default function WhatsAppCommunicationHub({
           <EmptyChatState />
         )}
       </div>
+
+      {pendingArchive ? (
+        <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-gray-200 bg-white p-6 shadow-2xl dark:border-gray-700 dark:bg-[#161b22]">
+            <h3 className="text-lg font-semibold text-[#111b21] dark:text-white/90">
+              Move to archive?
+            </h3>
+            <p className="mt-2 text-sm text-[#667781]">
+              Remove{" "}
+              <strong className="text-[#111b21] dark:text-white/90">
+                {pendingArchive.displayTitle || pendingArchive.clientName}
+              </strong>{" "}
+              from this inbox? You can restore it later from Archive.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                disabled={Boolean(archivingId)}
+                onClick={() => !archivingId && setPendingArchive(null)}
+                className="rounded-md border border-gray-200 px-4 py-2 text-sm font-semibold text-[#54656f] hover:bg-[#f0f2f5] disabled:opacity-50 dark:border-gray-600 dark:hover:bg-[#202c33]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(archivingId)}
+                onClick={() => void archiveProfile(pendingArchive)}
+                className="rounded-md bg-[#111b21] px-4 py-2 text-sm font-semibold text-white hover:bg-black disabled:opacity-50 dark:bg-white dark:text-[#111b21]"
+              >
+                {archivingId ? "Archiving…" : "Archive"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {pendingPromote ? (
         <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/40 p-4">

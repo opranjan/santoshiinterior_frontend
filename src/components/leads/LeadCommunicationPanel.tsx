@@ -62,6 +62,10 @@ type Props = {
   onRefresh?: () => void;
   embedded?: boolean;
   onBack?: () => void;
+  archived?: boolean;
+  onArchiveProfile?: () => void;
+  onRestoreProfile?: () => void;
+  archiveBusy?: boolean;
 };
 
 type ChatTemplateId = "start_chat" | "start_chat_ut" | "followup" | "interior_lead_followup";
@@ -855,6 +859,10 @@ export default function LeadCommunicationPanel({
   onRefresh,
   embedded = false,
   onBack,
+  archived = false,
+  onArchiveProfile,
+  onRestoreProfile,
+  archiveBusy = false,
 }: Props) {
   const { user } = useAuth();
   const [messages, setMessages] = useState<LeadMessageDto[]>(initialMessages);
@@ -1495,6 +1503,44 @@ export default function LeadCommunicationPanel({
               <span className="hidden text-[11px] font-semibold sm:inline">
                 {calling ? "Calling…" : `Call ${firstName(clientName)}`}
               </span>
+            </button>
+          ) : null}
+          {archived && onRestoreProfile ? (
+            <button
+              type="button"
+              onClick={onRestoreProfile}
+              disabled={archiveBusy}
+              title="Restore from archive"
+              className="flex h-9 items-center justify-center gap-1.5 rounded-full bg-white/15 px-2.5 text-[11px] font-semibold text-white transition hover:bg-white/25 disabled:opacity-50"
+            >
+              {archiveBusy ? "Restoring…" : "Restore"}
+            </button>
+          ) : onArchiveProfile ? (
+            <button
+              type="button"
+              onClick={onArchiveProfile}
+              disabled={archiveBusy}
+              title="Move to archive"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-white/90 transition hover:bg-white/15 disabled:opacity-50"
+            >
+              {archiveBusy ? (
+                "…"
+              ) : (
+                <svg
+                  className="h-[18px] w-[18px]"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.8"
+                  aria-hidden
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M3 7h18M5 7l1 12a2 2 0 002 2h8a2 2 0 002-2l1-12M10 11v6M14 11v6M9 7V5a1 1 0 011-1h4a1 1 0 011 1v2"
+                  />
+                </svg>
+              )}
             </button>
           ) : null}
           <button

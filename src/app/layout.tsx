@@ -4,6 +4,7 @@ import "flatpickr/dist/flatpickr.css";
 import { SidebarProvider } from '@/context/SidebarContext';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { AuthProvider } from '@/context/AuthContext';
+import { StoreProvider } from '@/context/StoreContext';
 import { AppToaster } from '@/components/ui/toast/ToastHost';
 import AppLoadingBar from '@/components/ui/loader/AppLoadingBar';
 import type { Metadata, Viewport } from 'next';
@@ -52,11 +53,13 @@ export default function RootLayout({
         />
         <ThemeProvider>
           <AuthProvider>
-            <SidebarProvider>
-              <AppLoadingBar />
-              {children}
-            </SidebarProvider>
-            <AppToaster />
+            <StoreProvider>
+              <SidebarProvider>
+                <AppLoadingBar />
+                {children}
+              </SidebarProvider>
+              <AppToaster />
+            </StoreProvider>
           </AuthProvider>
         </ThemeProvider>
       </body>

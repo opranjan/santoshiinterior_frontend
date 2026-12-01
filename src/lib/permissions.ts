@@ -60,19 +60,17 @@ const IMPLIES: Record<string, string[]> = {
     "procurement.manage",
   ],
   "reports.full": ["reports.store"],
+  /** Do not imply Chat Box / Ads campaign tab — grant those keys explicitly on the role. */
   "sales.manage": [
     "sales.view",
     "customers.manage",
-    "chat.box",
     "messages.whatsapp.leads",
     "messages.whatsapp.projects",
-    "messages.whatsapp.campaigns",
   ],
   "leads.manage": [
     "customers.view",
     "messages.whatsapp.leads",
     "messages.whatsapp.projects",
-    "messages.whatsapp.campaigns",
   ],
   "messages.view.all": ["messages.whatsapp.all"],
   "messages.whatsapp.all": [
@@ -153,10 +151,15 @@ export type WhatsAppViewMode = keyof typeof WHATSAPP_VIEW_PERMISSIONS;
 
 export const canAccessWhatsAppView = (
   user: AuthUser | null | undefined,
-  viewMode: WhatsAppViewMode
+  viewMode: WhatsAppViewMode | "archive"
 ): boolean => {
   if (!user) return false;
   if (user.role === "SUPER_ADMIN") return true;
+  if (viewMode === "archive") {
+    return (["lead", "project", "campaign", "vendor"] as WhatsAppViewMode[]).some(
+      (mode) => canAccessWhatsAppView(user, mode)
+    );
+  }
   /** Sales role: Lead WhatsApp only — no Project / Campaign / Vendor tabs. */
   if (user.role === "SALES" || user.accessRole?.key === "SALES" || user.accessRole?.baseRole === "SALES") {
     return viewMode === "lead";
@@ -258,7 +261,7 @@ export const ROUTE_PERMISSIONS: Array<{ prefix: string; permissions: string[] }>
     permissions: ["ads.manage"],
   },
   { prefix: "/communication", permissions: ["sales.full", "sales.manage", "sales.view", "leads.manage", "messages.send", "messages.view.all", "messages.whatsapp.leads", "messages.whatsapp.projects", "messages.whatsapp.campaigns", "messages.whatsapp.vendors", "calls.make", "calls.view", "users.manage", "chat.box", "procurement.manage", "vendors.manage"] },
-  { prefix: "/chat-box", permissions: ["chat.box", "vendor.chat.all", "sales.full", "sales.manage", "users.manage", "messages.send", "messages.view.all"] },
+  { prefix: "/chat-box", permissions: ["chat.box", "vendor.chat.all"] },
   { prefix: "/quotations", permissions: ["quotations.manage", "quotations.create", "sales.full", "sales.manage", "sales.view"] },
   { prefix: "/customers", permissions: ["customers.manage", "customers.view", "sales.full", "sales.manage", "sales.view"] },
   {
@@ -318,8 +321,6 @@ export const ROUTE_PERMISSIONS: Array<{ prefix: string; permissions: string[] }>
       "purchaseorders.manage",
       "finance.full",
       "finance.manage",
-      "projects.view",
-      "projects.manage",
       "site.manage",
       "vendor.portal",
       "franchisee.portal",
@@ -334,8 +335,6 @@ export const ROUTE_PERMISSIONS: Array<{ prefix: string; permissions: string[] }>
       "purchaseorders.manage",
       "finance.full",
       "finance.manage",
-      "projects.view",
-      "projects.manage",
       "site.manage",
       "vendor.portal",
       "franchisee.portal",
@@ -347,14 +346,14 @@ export const ROUTE_PERMISSIONS: Array<{ prefix: string; permissions: string[] }>
   { prefix: "/payments", permissions: ["payments.manage", "finance.full", "finance.manage", "sales.full", "sales.manage", "sales.view"] },
   { prefix: "/accounting", permissions: ["payments.manage", "finance.full", "finance.manage"] },
   { prefix: "/franchisee-payments", permissions: ["payments.manage", "finance.full", "finance.manage", "vendor.payments"] },
-  { prefix: "/vendor-payments", permissions: ["payments.manage", "finance.full", "finance.manage", "vendor.payments"] },
-  { prefix: "/warranty-desk", permissions: ["warranty.manage", "projects.view", "workorders.manage", "workorders.update", "sales.view", "sales.manage", "sales.full"] },
-  { prefix: "/customer-issues", permissions: ["issues.manage", "projects.view", "workorders.manage", "workorders.update", "sales.view", "sales.manage", "sales.full"] },
-  { prefix: "/documents", permissions: ["documents.view", "documents.manage", "projects.view", "workorders.manage", "sales.view", "sales.manage", "sales.full"] },
-  { prefix: "/hr", permissions: ["hr.manage", "hr.view", "hr.portal", "users.view", "users.manage"] },
+  { prefix: "/vendor-payments", permissions: ["vendor.payments", "finance.full"] },
+  { prefix: "/warranty-desk", permissions: ["warranty.manage", "workorders.manage"] },
+  { prefix: "/customer-issues", permissions: ["issues.manage", "workorders.manage"] },
+  { prefix: "/documents", permissions: ["documents.view", "documents.manage"] },
+  { prefix: "/hr", permissions: ["hr.manage", "hr.view", "hr.portal"] },
   { prefix: "/casual", permissions: ["casual.portal", "casual.manage", "users.manage"] },
   { prefix: "/casual-staff", permissions: ["casual.manage", "users.manage"] },
-  { prefix: "/calendar", permissions: ["calendar.view", "sales.view", "sales.manage", "sales.full", "projects.view", "hr.manage"] },
+  { prefix: "/calendar", permissions: ["calendar.view"] },
   { prefix: "/users", permissions: ["users.manage", "users.view", "roles.manage"] },
   { prefix: "/franchisees", permissions: ["users.manage", "users.view", "procurement.manage"] },
   { prefix: "/settings/modular-catalog", permissions: ["settings.manage", "settings.view", "quotations.manage", "quotations.create", "procurement.manage", "purchaseorders.manage"] },
@@ -364,7 +363,7 @@ export const ROUTE_PERMISSIONS: Array<{ prefix: string; permissions: string[] }>
   { prefix: "/settings/general", permissions: ["settings.manage", "settings.view"] },
   { prefix: "/settings/projects", permissions: ["settings.manage", "settings.view", "projects.manage"] },
   { prefix: "/settings/team", permissions: ["settings.manage", "settings.view", "users.manage"] },
-  { prefix: "/settings", permissions: ["settings.manage", "settings.view", "quotations.manage", "quotations.create", "website.manage", "integrations.manage", "procurement.manage"] },
+  { prefix: "/settings", permissions: ["settings.manage", "settings.view", "website.manage", "integrations.manage"] },
   /** Empty = any authenticated CRM user (videos still filtered by panel/role on API). */
   { prefix: "/training", permissions: [] },
   /** Role/panel walkthroughs — any authenticated user. */
@@ -486,8 +485,6 @@ const OPERATIONS_PERMISSIONS = [
   "purchaseorders.manage",
   "finance.full",
   "finance.manage",
-  "projects.view",
-  "projects.manage",
   "site.manage",
   "procurement.manage",
   "vendors.manage",
@@ -495,8 +492,9 @@ const OPERATIONS_PERMISSIONS = [
 
 /** Requests-only access (Design Team) — does not unlock RFQ / orders / vendors. */
 const PROCUREMENT_REQUESTS_PERMISSIONS = [
-  ...OPERATIONS_PERMISSIONS,
+  "procurement.manage",
   "procurement.requests",
+  "purchaseorders.manage",
 ];
 
 export const NAV_ITEMS: NavPermissionGroup[] = [
@@ -635,7 +633,7 @@ export const NAV_ITEMS: NavPermissionGroup[] = [
   {
     name: "Chat Box",
     path: "/chat-box",
-    permissions: ["chat.box", "vendor.chat.all", "sales.full", "sales.manage", "users.manage", "messages.send", "messages.view.all"],
+    permissions: ["chat.box", "vendor.chat.all"],
   },
   {
     name: "Quotations",
@@ -709,52 +707,42 @@ export const NAV_ITEMS: NavPermissionGroup[] = [
   {
     name: "Vendor Payment",
     path: "/vendor-payments",
-    permissions: ["vendor.payments", "payments.manage", "finance.full", "finance.manage"],
+    permissions: ["vendor.payments", "finance.full"],
   },
   {
     name: "Warranty Desk",
     path: "/warranty-desk",
-    permissions: ["warranty.manage", "projects.view", "workorders.manage", "workorders.update", "sales.view", "sales.manage", "sales.full"],
+    permissions: ["warranty.manage", "workorders.manage"],
   },
   {
     name: "Customer Issue",
     path: "/customer-issues",
-    permissions: ["issues.manage", "projects.view", "workorders.manage", "workorders.update", "sales.view", "sales.manage", "sales.full"],
+    permissions: ["issues.manage", "workorders.manage"],
   },
   {
     name: "Documents",
     path: "/documents",
-    permissions: ["documents.view", "documents.manage", "projects.view", "workorders.manage", "sales.view", "sales.manage", "sales.full"],
+    permissions: ["documents.view", "documents.manage"],
   },
   {
     name: "Task Tracker",
     path: "/task-tracker",
-    permissions: [
-      "tasks.view",
-      "tasks.manage",
-      "projects.view",
-      "projects.manage",
-      "sales.view",
-      "sales.manage",
-      "sales.full",
-      "users.manage",
-      "procurement.manage",
-    ],
+    permissions: ["tasks.view", "tasks.manage", "users.manage"],
   },
   {
     name: "Catalog Video",
     path: "/catalog-videos",
-    permissions: [],
+    permissions: ["catalog.videos.view", "catalog.videos.manage"],
   },
   {
     name: "HR",
     path: "/hr",
-    permissions: ["hr.manage", "hr.view", "users.view", "users.manage"],
+    permissions: ["hr.manage", "hr.view", "hr.portal"],
   },
   {
     name: "Calendar",
     path: "/calendar",
-    permissions: ["calendar.view", "sales.view", "sales.manage", "sales.full", "projects.view", "hr.manage"],
+    permissions: ["calendar.view"],
   },
   {
     name: "Admin",
@@ -778,7 +766,7 @@ export const NAV_ITEMS: NavPermissionGroup[] = [
         path: "/training",
         permissions: ["training.manage", "training.view", "users.manage", "settings.manage"],
       },
-      { name: "Settings", path: "/settings", permissions: ["settings.manage", "settings.view", "quotations.manage", "procurement.manage"] },
+      { name: "Settings", path: "/settings", permissions: ["settings.manage", "settings.view"] },
     ],
   },
   {

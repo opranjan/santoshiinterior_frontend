@@ -146,7 +146,7 @@ export type WhatsAppInboxItemDto = {
   assigneeName?: string | null;
   leadOwnerName?: string | null;
   updatedAt: string;
-  viewMode?: "project" | "lead" | "campaign" | "vendor";
+  viewMode?: "project" | "lead" | "campaign" | "vendor" | "archive";
   campaignType?: string | null;
   campaignName?: string | null;
   campaignUrl?: string | null;
@@ -166,6 +166,8 @@ export type WhatsAppInboxItemDto = {
   contactId?: string | null;
   isSalesLead?: boolean;
   canAddToLeads?: boolean;
+  archived?: boolean;
+  deletedAt?: string | null;
 };
 
 export type LeadMessageDto = {
@@ -348,7 +350,7 @@ export const leadsApi = {
     ),
   getMessagingInbox: (query?: {
     search?: string;
-    viewMode?: "project" | "lead" | "campaign" | "vendor";
+    viewMode?: "project" | "lead" | "campaign" | "vendor" | "archive";
     leadStatus?: string;
     projectStatus?: string;
     campaignType?: string;
@@ -356,6 +358,29 @@ export const leadsApi = {
     projectId?: string;
     leadId?: string;
   }) => api.get<WhatsAppInboxItemDto[]>("/leads/messaging/inbox", query),
+  archiveMessagingProfile: (body: {
+    contactId?: string;
+    leadId?: string;
+    phone?: string;
+    clientName?: string;
+  }) =>
+    api.post<{
+      id: string;
+      contactId: string;
+      leadId?: string | null;
+      phone?: string;
+      clientName?: string;
+      deletedAt?: string | null;
+    }>("/leads/messaging/archive", body),
+  restoreMessagingProfile: (body: { contactId?: string; leadId?: string }) =>
+    api.post<{
+      id: string;
+      contactId: string;
+      leadId?: string | null;
+      phone?: string;
+      clientName?: string;
+      deletedAt?: string | null;
+    }>("/leads/messaging/restore", body),
   sendMessage: async (
     id: string,
     payload: {
@@ -2803,6 +2828,11 @@ export const quotationCatalogsApi = {
     ),
   removeCollection: (id: string) =>
     api.delete<{ id: string }>(`/quotation-catalogs/collections/${id}`),
+  duplicateCollection: (id: string) =>
+    api.post<QuotationCatalogCollectionDto>(
+      `/quotation-catalogs/collections/${id}/duplicate`,
+      {}
+    ),
   uploadCollectionImage: async (collectionId: string, file: File) => {
     const { tokenStorage } = await import("@/lib/auth");
     const base = (
@@ -2840,6 +2870,11 @@ export const quotationCatalogsApi = {
   remove: (id: string) =>
     api.delete<{ id: string; deletedItems?: number; catalogName?: string }>(
       `/quotation-catalogs/${id}`
+    ),
+  duplicate: (id: string, body?: { collectionId?: string | null }) =>
+    api.post<Record<string, unknown>>(
+      `/quotation-catalogs/${id}/duplicate`,
+      body || {}
     ),
   createCategory: (body: unknown) =>
     api.post<Record<string, unknown>>("/quotation-catalogs/categories", body),
@@ -2905,6 +2940,11 @@ export const quotationCatalogsApi = {
   deleteItem: (catalogId: string, itemId: string) =>
     api.delete<{ id: string }>(
       `/quotation-catalogs/${catalogId}/items/${itemId}`
+    ),
+  duplicateItem: (catalogId: string, itemId: string) =>
+    api.post<Record<string, unknown>>(
+      `/quotation-catalogs/${catalogId}/items/${itemId}/duplicate`,
+      {}
     ),
   uploadItemImage: async (catalogId: string, file: File) => {
     const { tokenStorage } = await import("@/lib/auth");

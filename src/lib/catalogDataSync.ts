@@ -208,6 +208,7 @@ export async function updateCatalogDataFromDoc(
       try {
         await quotationCatalogsApi.update(catalogId, {
           model: row.model,
+          areaSize: Number(String(row.area || "").replace(/[^\d.-]/g, "")) || 0,
         });
         updated += 1;
       } catch (err) {

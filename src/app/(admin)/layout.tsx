@@ -2,6 +2,7 @@
 
 import { useSidebar } from "@/context/SidebarContext";
 import { useAuth } from "@/context/AuthContext";
+import { useStoreScope } from "@/context/StoreContext";
 import AuthGuard from "@/components/auth/AuthGuard";
 import RoutePermissionGuard from "@/components/auth/RoutePermissionGuard";
 import AppHeader from "@/layout/AppHeader";
@@ -18,6 +19,7 @@ export default function AdminLayout({
 }) {
   const { isExpanded, isHovered, isMobileOpen } = useSidebar();
   const { user } = useAuth();
+  const { storeId } = useStoreScope();
   const pathname = usePathname();
   const partner = isIsolatedShellUser(user);
   const hrPanel = isHrPanelUser(user);
@@ -53,6 +55,7 @@ export default function AdminLayout({
           >
             <AppHeader />
             <div
+              key={storeId || "all-stores"}
               className={`admin-page-content min-w-0 flex-1 mx-auto w-full max-w-(--breakpoint-2xl) ${
                 chatPage
                   ? "flex min-h-0 flex-col overflow-hidden p-0 max-lg:max-w-none lg:p-6"

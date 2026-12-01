@@ -161,12 +161,14 @@ function ImageActions({
 function MoreMenu({
   onEdit,
   onEditInfo,
+  onDuplicate,
   onDelete,
   onSetDefault,
   showDefault,
 }: {
   onEdit: () => void;
   onEditInfo?: () => void;
+  onDuplicate?: () => void;
   onDelete: () => void;
   onSetDefault?: () => void;
   showDefault?: boolean;
@@ -232,6 +234,18 @@ function MoreMenu({
               Set as default
             </button>
           )}
+          {onDuplicate ? (
+            <button
+              type="button"
+              className="block w-full px-3 py-2 text-left text-sm text-gray-700 hover:bg-gray-50 dark:text-gray-300 dark:hover:bg-white/[0.04]"
+              onClick={() => {
+                setOpen(false);
+                onDuplicate();
+              }}
+            >
+              Duplicate
+            </button>
+          ) : null}
           <button
             type="button"
             className="block w-full px-3 py-2 text-left text-sm text-error-500 hover:bg-error-50 dark:hover:bg-error-500/10"
@@ -583,6 +597,53 @@ export default function QuotationCatalogs() {
           : err instanceof Error
             ? err.message
             : "Failed to create collection"
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const reloadBundle = async () => {
+    const raw = await quotationCatalogsApi.getBundle();
+    setData(normalizeCatalogSettings(raw, { useDefaults: false }));
+  };
+
+  const duplicateCollection = async (row: CollectionRow) => {
+    try {
+      setSaving(true);
+      setError("");
+      await quotationCatalogsApi.duplicateCollection(row.id);
+      await reloadBundle();
+      setNotice(`Duplicated “${row.name}”`);
+      window.setTimeout(() => setNotice(""), 1800);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Failed to duplicate collection"
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const duplicateCatalog = async (id: string) => {
+    try {
+      setSaving(true);
+      setError("");
+      await quotationCatalogsApi.duplicate(id);
+      await reloadBundle();
+      setNotice("Catalog duplicated");
+      window.setTimeout(() => setNotice(""), 1800);
+    } catch (err) {
+      setError(
+        err instanceof ApiError
+          ? err.message
+          : err instanceof Error
+            ? err.message
+            : "Failed to duplicate catalog"
       );
     } finally {
       setSaving(false);
@@ -1303,7 +1364,7 @@ export default function QuotationCatalogs() {
                       { label: "Collection", className: "min-w-[200px]" },
                       { label: "Catalogs", className: "w-28" },
                       { label: "Description", className: "min-w-[220px]" },
-                      { label: "Actions", className: "w-64 whitespace-nowrap" },
+                      { label: "Actions", className: "w-80 whitespace-nowrap" },
                     ].map((col) => (
                       <th
                         key={col.label}
@@ -1423,6 +1484,14 @@ export default function QuotationCatalogs() {
                             </button>
                             <button
                               type="button"
+                              disabled={saving}
+                              onClick={() => void duplicateCollection(row)}
+                              className="inline-flex h-8 shrink-0 items-center rounded-lg border border-gray-200 bg-white px-3 text-xs font-medium text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+                            >
+                              Duplicate
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => deleteCollection(row)}
                               className="inline-flex h-8 shrink-0 items-center rounded-lg border border-red-200 bg-white px-3 text-xs font-medium text-red-600 hover:bg-red-50"
                             >
@@ -1479,6 +1548,7 @@ export default function QuotationCatalogs() {
                     { label: "Cover Image", className: "w-32" },
                     { label: "Items", className: "w-28" },
                     { label: "Model", className: "w-36" },
+                    { label: "Area (sq.ft)", className: "w-28" },
                     {
                       label: "PER SQ FT/QTY/PRICE",
                       className: "w-40",
@@ -1569,6 +1639,11 @@ export default function QuotationCatalogs() {
                       </td>
                       <td className="px-4 py-4 text-sm font-medium text-gray-800 dark:text-gray-200">
                         {modelLabel}
+                      </td>
+                      <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">
+                        {Number(row.areaSize) > 0
+                          ? Number(row.areaSize).toLocaleString("en-IN")
+                          : "—"}
                       </td>
                       <td className="px-4 py-4 text-sm font-semibold text-gray-900 dark:text-white/90">
                         {itemCount === 0
@@ -1678,6 +1753,36 @@ export default function QuotationCatalogs() {
                               />
                               <path
                                 d="M13.5 6.5l3 3"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                                strokeLinecap="round"
+                              />
+                            </svg>
+                          </button>
+                          <button
+                            type="button"
+                            title="Duplicate"
+                            disabled={saving}
+                            onClick={() => void duplicateCatalog(row.id)}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                          >
+                            <svg
+                              width="15"
+                              height="15"
+                              viewBox="0 0 24 24"
+                              fill="none"
+                            >
+                              <rect
+                                x="8"
+                                y="8"
+                                width="11"
+                                height="11"
+                                rx="1.5"
+                                stroke="currentColor"
+                                strokeWidth="1.8"
+                              />
+                              <path
+                                d="M5 15V6.5A1.5 1.5 0 016.5 5H15"
                                 stroke="currentColor"
                                 strokeWidth="1.8"
                                 strokeLinecap="round"

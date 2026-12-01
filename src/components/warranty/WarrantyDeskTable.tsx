@@ -7,6 +7,7 @@ import { mapWarranty, toIsoDateOrNull } from "@/lib/crmMappers";
 import Link from "next/link";
 import Button from "@/components/ui/button/Button";
 import Label from "@/components/form/Label";
+import { useStoreScope } from "@/context/StoreContext";
 import {
   Table,
   TableBody,
@@ -170,11 +171,25 @@ export default function WarrantyDeskTable() {
       cancelled = true;
     };
   }, []);
+  const { storeId: scopedStoreId, storeName: scopedStoreName, canSelectStore } =
+    useStoreScope();
   const [search, setSearch] = useState("");
-  const [storeFilter, setStoreFilter] = useState("All Stores");
+  const [storeFilter, setStoreFilter] = useState(
+    scopedStoreId && scopedStoreName !== "All Stores"
+      ? scopedStoreName
+      : "All Stores"
+  );
   const [statusFilter, setStatusFilter] = useState<"All" | TicketStatus>(
     "All"
   );
+
+  useEffect(() => {
+    if (scopedStoreId && scopedStoreName !== "All Stores") {
+      setStoreFilter(scopedStoreName);
+    } else if (!scopedStoreId) {
+      setStoreFilter("All Stores");
+    }
+  }, [scopedStoreId, scopedStoreName]);
   const [typeFilter, setTypeFilter] = useState<"All" | TicketType>("All");
   const [showForm, setShowForm] = useState(false);
   const [editing, setEditing] = useState<WarrantyTicket | null>(null);
@@ -536,6 +551,12 @@ export default function WarrantyDeskTable() {
             <select
               value={storeFilter}
               onChange={(e) => setStoreFilter(e.target.value)}
+              disabled={Boolean(scopedStoreId) && canSelectStore}
+              title={
+                scopedStoreId
+                  ? "Controlled by the store filter in the header"
+                  : undefined
+              }
               className={softSelect}
             >
               <option value="All Stores">All Stores</option>

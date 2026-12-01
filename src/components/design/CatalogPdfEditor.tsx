@@ -461,6 +461,7 @@ function TablePage({
             <th>Description</th>
             <th className="col-rate">PER SQ FT/QTY/Price.</th>
             <th className="col-model">MODEL</th>
+            <th className="col-area">AREA</th>
             <th className="col-pics">Pictures</th>
             <th className="no-print w-[7.5rem]">Tools</th>
           </tr>
@@ -468,7 +469,7 @@ function TablePage({
         <tbody>
           {rows.length === 0 ? (
             <tr>
-              <td colSpan={7} className="px-3 py-8 text-center text-sm text-[#8a7b68]">
+              <td colSpan={8} className="px-3 py-8 text-center text-sm text-[#8a7b68]">
                 No items on this page.{" "}
                 <button
                   type="button"
@@ -568,17 +569,22 @@ function TablePage({
                               />
                             </label>
                           </div>
-                          <label className="catalog-desc-price">
-                            <span>Price.</span>
-                            <input
-                              value={line.price || ""}
-                              onChange={(e) =>
-                                onLineItem(row.id, line.id, { price: e.target.value })
-                              }
-                              className={`${field} text-[11px] font-semibold text-[#1a1410]`}
-                              placeholder="0"
-                            />
-                          </label>
+                          {Number(String(line.price || "").replace(/[^\d.-]/g, "")) >
+                          0 ? (
+                            <label className="catalog-desc-price">
+                              <span>Price.</span>
+                              <input
+                                value={line.price || ""}
+                                onChange={(e) =>
+                                  onLineItem(row.id, line.id, {
+                                    price: e.target.value,
+                                  })
+                                }
+                                className={`${field} text-[11px] font-semibold text-[#1a1410]`}
+                                placeholder="0"
+                              />
+                            </label>
+                          ) : null}
                         </div>
                       );
                     })}
@@ -611,10 +617,19 @@ function TablePage({
                   placeholder="Model / series"
                 />
               </td>
+              <td className="col-area text-center font-bold align-middle">
+                <textarea
+                  value={row.area || ""}
+                  onChange={(e) => onRow(row.id, { area: e.target.value })}
+                  rows={2}
+                  className={`${area} text-center font-bold`}
+                  placeholder="sq.ft"
+                />
+              </td>
               <td className="col-pics align-middle">
-                <div className="pic-grid flex flex-wrap gap-1.5">
+                <div className="pic-grid flex flex-wrap gap-2">
                   {row.pictures.map((pic) => (
-                    <div key={pic.id} className="relative w-full max-w-[180px]">
+                    <div key={pic.id} className="relative w-full max-w-[340px]">
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
                         src={pic.url}
@@ -636,7 +651,7 @@ function TablePage({
                       </button>
                     </div>
                   ))}
-                  <label className="no-print empty-slot flex h-14 min-w-[4.5rem] cursor-pointer items-center justify-center border border-dashed border-[#e2b84c] text-[10px] font-semibold text-[#8a7b68]">
+                  <label className="no-print empty-slot flex h-28 min-w-[7rem] cursor-pointer items-center justify-center border border-dashed border-[#e2b84c] text-[11px] font-semibold text-[#8a7b68]">
                     + Hero
                     <input
                       type="file"
@@ -1665,6 +1680,9 @@ export default function CatalogPdfEditor() {
                       >
                         {String(catalog.name || catalog.id)}
                         {catalog.model ? ` · ${catalog.model}` : ""}
+                        {Number(catalog.areaSize) > 0
+                          ? ` · ${Number(catalog.areaSize)} sq.ft`
+                          : ""}
                       </option>
                     ))}
                   </optgroup>
@@ -1843,14 +1861,16 @@ export default function CatalogPdfEditor() {
         .variant-blue .catalog-table td { background: #fff; }
         .col-sr { width: 48px; }
         .col-rate { width: 100px; }
-        .col-model { width: 88px; }
-        .col-pics { width: 30%; }
+        .col-model { width: 80px; }
+        .col-area { width: 88px; }
+        .col-pics { width: 34%; }
         .pic-grid img,
         .catalog-hero-pic {
           height: auto;
           width: 100%;
-          max-width: 180px;
-          max-height: 140px;
+          max-width: 340px;
+          max-height: 280px;
+          min-height: 180px;
           object-fit: cover;
           border: 1px solid #e2b84c;
           display: block;
