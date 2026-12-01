@@ -692,20 +692,17 @@ function replaceFields(clone: HTMLElement) {
   });
 }
 
-export async function printCatalogPdf(title = "KITCHEN COLLECTION material sheet") {
+function prepareCatalogClone() {
   const sheet = document.querySelector(".catalog-print-sheet");
-  if (!sheet) {
-    window.print();
-    return;
-  }
+  if (!sheet) return null;
   const clone = sheet.cloneNode(true) as HTMLElement;
   clone.querySelectorAll(".no-print").forEach((el) => el.remove());
   clone.querySelectorAll(".empty-slot").forEach((el) => el.remove());
   replaceFields(clone);
+  return clone;
+}
 
-  // Signature Series PDF is landscape (same page size as material sheet)
-  const pageCss = PRINT_STYLES;
-
+function openCatalogPrintFrame(title: string, bodyHtml: string) {
   const iframe = document.createElement("iframe");
   iframe.setAttribute("aria-hidden", "true");
   iframe.style.cssText =
@@ -715,8 +712,7 @@ export async function printCatalogPdf(title = "KITCHEN COLLECTION material sheet
   const win = iframe.contentWindow;
   if (!doc || !win) {
     iframe.remove();
-    window.print();
-    return;
+    return null;
   }
   doc.open();
   doc.write(`<!DOCTYPE html>
@@ -726,14 +722,16 @@ export async function printCatalogPdf(title = "KITCHEN COLLECTION material sheet
   <title>${title.replace(/[<>&"]/g, "")}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <style>${pageCss}</style>
+  <style>${PRINT_STYLES}</style>
 </head>
-<body>${clone.outerHTML}</body>
+<body>${bodyHtml}</body>
 </html>`);
   doc.close();
+  return { iframe, doc, win };
+}
 
-  const cleanup = () => iframe.remove();
-  const waitForImages = Promise.all(
+async function waitForFrameImages(doc: Document) {
+  await Promise.all(
     Array.from(doc.images).map(
       (img) =>
         new Promise<void>((resolve) => {
@@ -746,7 +744,23 @@ export async function printCatalogPdf(title = "KITCHEN COLLECTION material sheet
         })
     )
   );
+}
 
+export async function printCatalogPdf(title = "KITCHEN COLLECTION material sheet") {
+  const clone = prepareCatalogClone();
+  if (!clone) {
+    window.print();
+    return;
+  }
+
+  const frame = openCatalogPrintFrame(title, clone.outerHTML);
+  if (!frame) {
+    window.print();
+    return;
+  }
+  const { iframe, doc, win } = frame;
+
+  const cleanup = () => iframe.remove();
   const runPrint = () => {
     win.addEventListener("afterprint", cleanup, { once: true });
     win.focus();
@@ -754,6 +768,95 @@ export async function printCatalogPdf(title = "KITCHEN COLLECTION material sheet
     setTimeout(cleanup, 60_000);
   };
 
-  await waitForImages;
+  await waitForFrameImages(doc);
   setTimeout(runPrint, 250);
+}
+
+/** Build a real PDF blob (landscape A4) for save / download. */
+export async function buildCatalogPdf(
+  filename = "Santoshi-Catalog.pdf"
+): Promise<{ blob: Blob; url: string; filename: string; pageCount: number }> {
+  const clone = prepareCatalogClone();
+  if (!clone) {
+    throw new Error("Catalog preview not ready");
+  }
+
+  const title = filename.replace(/\.pdf$/i, "") || "Catalog";
+  const frame = openCatalogPrintFrame(title, clone.outerHTML);
+  if (!frame) {
+    throw new Error("Could not prepare catalog PDF");
+  }
+  const { iframe, doc } = frame;
+
+  try {
+    await new Promise<void>((resolve) => {
+      if (doc.readyState === "complete") {
+        window.setTimeout(() => resolve(), 200);
+      } else {
+        iframe.addEventListener("load", () => window.setTimeout(() => resolve(), 200), {
+          once: true,
+        });
+      }
+    });
+    await waitForFrameImages(doc);
+
+    const html2canvas = (await import("html2canvas")).default;
+    const { jsPDF } = await import("jspdf");
+
+    const pages = Array.from(
+      doc.querySelectorAll(".catalog-page")
+    ) as HTMLElement[];
+    const targets = pages.length
+      ? pages
+      : [
+          (doc.querySelector(".catalog-print-sheet") as HTMLElement | null) ||
+            doc.body,
+        ];
+
+    const pdf = new jsPDF({
+      orientation: "landscape",
+      unit: "mm",
+      format: "a4",
+      compress: true,
+    });
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+
+    let pageIndex = 0;
+    for (const target of targets) {
+      const canvas = await html2canvas(target, {
+        scale: 1.4,
+        useCORS: true,
+        allowTaint: false,
+        backgroundColor: "#ffffff",
+        logging: false,
+        width: target.scrollWidth || target.offsetWidth,
+        height: target.scrollHeight || target.offsetHeight,
+        windowWidth: target.scrollWidth || 1123,
+        windowHeight: target.scrollHeight || 794,
+        scrollX: 0,
+        scrollY: 0,
+      });
+      if (!canvas.width || !canvas.height) continue;
+
+      const imgData = canvas.toDataURL("image/jpeg", 0.92);
+      if (pageIndex > 0) pdf.addPage();
+      pdf.addImage(imgData, "JPEG", 0, 0, pageWidth, pageHeight);
+      pageIndex += 1;
+      if (pageIndex > 60) break;
+    }
+
+    if (pageIndex === 0) {
+      throw new Error("Could not render catalog for PDF");
+    }
+
+    const safeName =
+      filename.replace(/[<>:"/\\|?*]+/g, "-").trim() || "Santoshi-Catalog.pdf";
+    const finalName = safeName.endsWith(".pdf") ? safeName : `${safeName}.pdf`;
+    const blob = pdf.output("blob");
+    const url = URL.createObjectURL(blob);
+    return { blob, url, filename: finalName, pageCount: pageIndex };
+  } finally {
+    iframe.remove();
+  }
 }

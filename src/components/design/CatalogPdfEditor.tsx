@@ -1,7 +1,9 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { printCatalogPdf } from "@/lib/catalogPrint";
+import { buildCatalogPdf, printCatalogPdf } from "@/lib/catalogPrint";
+import { savedCatalogPdfsApi } from "@/services/crmApi";
+import Link from "next/link";
 import {
   catalogId,
   createEmptyCatalogRow,
@@ -741,6 +743,7 @@ export default function CatalogPdfEditor() {
   const [catalogError, setCatalogError] = useState("");
   const [catalogNote, setCatalogNote] = useState("");
   const [updateConfirmOpen, setUpdateConfirmOpen] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
 
   const catalogGroups = useMemo(
     () =>
@@ -1544,6 +1547,45 @@ export default function CatalogPdfEditor() {
           <button
             type="button"
             className={toolBtnDark}
+            disabled={saveBusy}
+            title="Generate PDF and save it under Design → Saved Catalog PDF"
+            onClick={async () => {
+              if (saveBusy) return;
+              setSaveBusy(true);
+              try {
+                const titleBase =
+                  `${doc.coverTitle || "CATALOG"} ${doc.coverSubtitle || "COLLECTION"}`.trim() ||
+                  "Catalog";
+                const built = await buildCatalogPdf(`${titleBase}.pdf`);
+                const saved = await savedCatalogPdfsApi.upload(
+                  {
+                    title: titleBase,
+                    sourceLabel: doc.dataSource?.label || undefined,
+                    pageCount: built.pageCount,
+                  },
+                  built.blob,
+                  built.filename
+                );
+                URL.revokeObjectURL(built.url);
+                toastSuccess(
+                  `Saved “${saved.title}”. Open Design → Saved Catalog PDF to view.`,
+                  "Catalog PDF saved"
+                );
+              } catch (err) {
+                toastError(
+                  err instanceof Error ? err.message : "Failed to save PDF",
+                  "Save failed"
+                );
+              } finally {
+                setSaveBusy(false);
+              }
+            }}
+          >
+            {saveBusy ? "Saving…" : "Save PDF"}
+          </button>
+          <button
+            type="button"
+            className={toolBtnDark}
             onClick={() =>
               void printCatalogPdf(
                 `${doc.coverTitle || "CATALOG"} ${doc.coverSubtitle || "COLLECTION"}`.trim()
@@ -1552,6 +1594,9 @@ export default function CatalogPdfEditor() {
           >
             Export PDF
           </button>
+          <Link href="/design/saved-catalog-pdf" className={toolBtn}>
+            Saved PDFs
+          </Link>
         </div>
       </div>
 

@@ -3807,3 +3807,71 @@ export const taskTrackerApi = {
       decisionNote,
     }),
 };
+
+export type SavedCatalogPdfDto = {
+  id: string;
+  title: string;
+  description?: string | null;
+  fileUrl: string;
+  fileName: string;
+  contentType: string;
+  sizeBytes: number;
+  sourceLabel?: string | null;
+  pageCount?: number | null;
+  createdById?: string | null;
+  createdBy?: { id: string; name: string; email?: string } | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export const savedCatalogPdfsApi = {
+  list: () => api.get<SavedCatalogPdfDto[]>("/saved-catalog-pdfs"),
+  get: (id: string) => api.get<SavedCatalogPdfDto>(`/saved-catalog-pdfs/${id}`),
+  update: (id: string, body: Record<string, unknown>) =>
+    api.put<SavedCatalogPdfDto>(`/saved-catalog-pdfs/${id}`, body),
+  remove: (id: string) =>
+    api.delete<SavedCatalogPdfDto>(`/saved-catalog-pdfs/${id}`),
+  /** Multipart upload of generated catalog PDF. */
+  upload: async (
+    fields: {
+      title: string;
+      description?: string;
+      sourceLabel?: string;
+      pageCount?: number;
+    },
+    file: Blob,
+    filename = "catalog.pdf"
+  ) => {
+    const { tokenStorage } = await import("@/lib/auth");
+    const base = (
+      process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api"
+    ).replace(/\/$/, "");
+    const token = tokenStorage.getAccessToken();
+    const form = new FormData();
+    form.append("title", fields.title);
+    if (fields.description) form.append("description", fields.description);
+    if (fields.sourceLabel) form.append("sourceLabel", fields.sourceLabel);
+    if (fields.pageCount != null) form.append("pageCount", String(fields.pageCount));
+    form.append(
+      "pdf",
+      file instanceof File
+        ? file
+        : new File([file], filename, { type: "application/pdf" }),
+      filename
+    );
+
+    const res = await fetch(`${base}/saved-catalog-pdfs/upload`, {
+      method: "POST",
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: form,
+    });
+    const text = await res.text();
+    const json = text ? JSON.parse(text) : null;
+    if (!res.ok) {
+      throw new Error(
+        json?.error?.message || json?.message || "Failed to save catalog PDF"
+      );
+    }
+    return json.data as SavedCatalogPdfDto;
+  },
+};

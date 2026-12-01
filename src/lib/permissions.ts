@@ -302,6 +302,17 @@ export const ROUTE_PERMISSIONS: Array<{ prefix: string; permissions: string[] }>
     ],
   },
   {
+    prefix: "/design/saved-catalog-pdf",
+    permissions: [
+      "design.manage",
+      "design.designing",
+      "design.elevation",
+      "design.view",
+      "vendor.portal",
+      "franchisee.portal",
+    ],
+  },
+  {
     prefix: "/design",
     permissions: [
       "design.manage",
@@ -663,6 +674,16 @@ export const NAV_ITEMS: NavPermissionGroup[] = [
         name: "Catalog PDF Editor",
         path: "/design/catalog-pdf",
         permissions: ["design.manage", "design.designing", "design.elevation"],
+      },
+      {
+        name: "Saved Catalog PDF",
+        path: "/design/saved-catalog-pdf",
+        permissions: [
+          "design.manage",
+          "design.designing",
+          "design.elevation",
+          "design.view",
+        ],
       },
     ],
   },
