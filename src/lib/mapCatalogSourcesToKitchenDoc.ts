@@ -47,6 +47,8 @@ export type QuotationCatalogLike = {
   description?: string;
   model?: string;
   areaSize?: number | string;
+  /** Area unit chosen from the UOMs list (e.g. "Sq Ft", "SQ MT") */
+  areaUnit?: string;
   coverImage?: string | null;
   collectionId?: string | null;
   collectionName?: string;
@@ -56,14 +58,24 @@ export type QuotationCatalogLike = {
   items?: QuotationCatalogItemLike[] | number;
 };
 
-export function formatCatalogAreaSize(value: unknown): string {
+export function formatCatalogAreaSize(value: unknown, unit?: string): string {
   if (value == null) return "";
   const raw = String(value).trim();
-  if (!raw || /^sq\.?\s*ft\.?$/i.test(raw)) return "";
+  if (!raw) return "";
   const n = Number(raw.replace(/[^\d.]/g, ""));
   if (!Number.isFinite(n) || n <= 0) return "";
   const text = Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
-  return `${text} sq.ft`;
+  const unitText = String(unit || "").trim() || "sq.ft";
+  // Preserve a unit already embedded in a legacy string value.
+  if (typeof value === "string" && /\d/.test(raw)) {
+    const suffix = raw
+      .replace(/.*?\d[\d,]*(?:\.\d+)?/, "")
+      .replace(/^[)\s]+/, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    if (suffix) return `${text} ${suffix}`;
+  }
+  return `${text} ${unitText}`;
 }
 
 export type QuotationCollectionLike = {
@@ -214,7 +226,8 @@ function catalogToRow(
   const areaLabel = formatCatalogAreaSize(
     catalog.areaSize ??
       (catalog as { area?: unknown }).area ??
-      (catalog as { areaSqFt?: unknown }).areaSqFt
+      (catalog as { areaSqFt?: unknown }).areaSqFt,
+    catalog.areaUnit
   );
   const lineItems = items.map((item, idx) => {
     const body = itemDescriptionText(item) || String(item.name || "").trim();
@@ -242,7 +255,8 @@ function catalogToRow(
     area: formatCatalogAreaSize(
       catalog.areaSize ??
         (catalog as { area?: unknown; areaSqFt?: unknown }).area ??
-        (catalog as { areaSqFt?: unknown }).areaSqFt
+        (catalog as { areaSqFt?: unknown }).areaSqFt,
+      catalog.areaUnit
     ),
     rate: total > 0 ? `total ${Math.round(total)}` : "",
     description: descriptionFallback,

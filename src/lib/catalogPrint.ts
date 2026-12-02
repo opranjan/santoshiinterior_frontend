@@ -317,6 +317,20 @@ const PRINT_STYLES = `
     font-size: 8pt;
     font-weight: 600;
   }
+  .catalog-area-field {
+    display: inline-flex !important;
+    align-items: baseline;
+    gap: 1.5mm;
+    min-width: 0;
+  }
+  .catalog-area-field div { width: auto !important; }
+  .catalog-area-field input,
+  .catalog-area-field select {
+    width: auto !important;
+    border: none !important;
+    background: transparent !important;
+    appearance: none !important;
+  }
   .catalog-hero-pic {
     width: 100%;
     max-height: 78mm;
@@ -687,9 +701,18 @@ const PRINT_STYLES = `
 function replaceFields(clone: HTMLElement) {
   clone.querySelectorAll("input, textarea").forEach((node) => {
     const el = node as HTMLInputElement | HTMLTextAreaElement;
-    const span = document.createElement(el.tagName === "TEXTAREA" ? "div" : "div");
+    const span = document.createElement("div");
     span.className = el.getAttribute("data-print-class") || "";
     span.textContent = el.value.trim();
+    span.style.whiteSpace = "pre-wrap";
+    el.replaceWith(span);
+  });
+  clone.querySelectorAll("select").forEach((node) => {
+    const el = node as HTMLSelectElement;
+    const span = document.createElement("div");
+    span.className = el.getAttribute("data-print-class") || "";
+    span.textContent =
+      el.options[el.selectedIndex]?.text?.trim() || el.value.trim();
     span.style.whiteSpace = "pre-wrap";
     el.replaceWith(span);
   });

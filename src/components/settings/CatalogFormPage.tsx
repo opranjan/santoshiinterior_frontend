@@ -12,6 +12,7 @@ import {
   type QuotationCatalogSettings,
 } from "@/lib/quotationCatalogDefaults";
 import { quotationCatalogsApi } from "@/services/crmApi";
+import { areaUnitOptionsFromUoms, DEFAULT_AREA_UNIT } from "@/lib/areaUnits";
 
 const accent = {
   text: "text-[#171717]",
@@ -49,6 +50,7 @@ export default function CatalogFormPage({ catalogId }: Props) {
   const [formCode, setFormCode] = useState("");
   const [formModel, setFormModel] = useState("");
   const [formAreaSize, setFormAreaSize] = useState("");
+  const [formAreaUnit, setFormAreaUnit] = useState(DEFAULT_AREA_UNIT);
   const [formCoverImage, setFormCoverImage] = useState("");
   const [formStatus, setFormStatus] = useState<CatalogStatus>("ACTIVE");
   const [pendingCoverFile, setPendingCoverFile] = useState<File | null>(null);
@@ -76,6 +78,9 @@ export default function CatalogFormPage({ catalogId }: Props) {
           setFormAreaSize(
             Number(row.areaSize) > 0 ? String(row.areaSize) : ""
           );
+          setFormAreaUnit(
+            String(row.areaUnit || DEFAULT_AREA_UNIT).trim() || DEFAULT_AREA_UNIT
+          );
           setFormCoverImage(row.coverImage || "");
           setFormStatus(row.status || "ACTIVE");
           setFormCollectionId(row.collectionId || "");
@@ -85,6 +90,7 @@ export default function CatalogFormPage({ catalogId }: Props) {
           setFormCode(`CAT-${year}-${seq}`);
           setFormModel("");
           setFormAreaSize("");
+          setFormAreaUnit(DEFAULT_AREA_UNIT);
           setFormStatus("ACTIVE");
           setFormCollectionId(collectionIdParam);
         }
@@ -148,6 +154,7 @@ export default function CatalogFormPage({ catalogId }: Props) {
         description: formDescription.trim(),
         model: formModel.trim(),
         areaSize: Number(formAreaSize) || 0,
+        areaUnit: formAreaUnit.trim() || DEFAULT_AREA_UNIT,
         coverImage: formCoverImage.startsWith("blob:")
           ? undefined
           : formCoverImage.trim() || undefined,
@@ -351,16 +358,37 @@ export default function CatalogFormPage({ catalogId }: Props) {
                   />
                 </div>
                 <div>
-                  <Label>Area size (sq.ft)</Label>
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    value={formAreaSize}
-                    onChange={(e) => setFormAreaSize(e.target.value)}
-                    className={fieldClass}
-                    placeholder="e.g. 120"
-                  />
+                  <Label>Area size</Label>
+                  <div className="flex gap-2">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formAreaSize}
+                      onChange={(e) => setFormAreaSize(e.target.value)}
+                      className={`${fieldClass.replace(" w-full", "")} min-w-0 flex-[3]`}
+                      placeholder="e.g. 120"
+                    />
+                    <select
+                      value={formAreaUnit}
+                      onChange={(e) => setFormAreaUnit(e.target.value)}
+                      aria-label="Area unit"
+                      className={`${fieldClass.replace(" w-full", "")} min-w-0 flex-[2]`}
+                    >
+                      {areaUnitOptionsFromUoms(bundle.uoms, formAreaUnit).map(
+                        (opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        )
+                      )}
+                    </select>
+                  </div>
+                  {!bundle.uoms?.length ? (
+                    <p className="mt-1 text-xs text-gray-500">
+                      No UOMs yet. Add them under Catalog Management → UOMs.
+                    </p>
+                  ) : null}
                 </div>
                 <div>
                   <Label>Description</Label>

@@ -1314,7 +1314,7 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
                         { label: "Information", className: "w-28" },
                         { label: "Image", className: "w-24" },
                         { label: "Item Name", className: "min-w-[160px]" },
-                        { label: "Area (sq.ft)", className: "w-28" },
+                        { label: "Area", className: "w-28" },
                         { label: "Model", className: "w-28" },
                         { label: "Vendor", className: "min-w-[140px]" },
                         { label: "Description", className: "min-w-[200px]" },
@@ -1382,7 +1382,9 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
                           </td>
                           <td className="px-3 py-3.5 text-sm text-gray-700 dark:text-gray-300">
                             {Number(catalog.areaSize) > 0
-                              ? Number(catalog.areaSize).toLocaleString("en-IN")
+                              ? `${Number(catalog.areaSize).toLocaleString("en-IN")} ${String(
+                                  catalog.areaUnit || "sq.ft"
+                                ).trim()}`
                               : "—"}
                           </td>
                           <td className="px-3 py-3.5 text-sm text-gray-700 dark:text-gray-300">
@@ -1695,7 +1697,7 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
                       {Number(catalog.areaSize) > 0 ? (
                         <span className="inline-flex items-center rounded-full bg-white px-2.5 py-1 text-xs font-medium text-gray-700 ring-1 ring-gray-200">
                           Area · {Number(catalog.areaSize).toLocaleString("en-IN")}{" "}
-                          sq.ft
+                          {String(catalog.areaUnit || "sq.ft").trim()}
                         </span>
                       ) : null}
                       {(catalog.code || "").trim() ? (

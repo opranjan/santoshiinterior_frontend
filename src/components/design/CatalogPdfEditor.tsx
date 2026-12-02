@@ -31,6 +31,12 @@ import {
 } from "@/lib/mapCatalogSourcesToKitchenDoc";
 import { toastError, toastSuccess, toastWarning } from "@/components/ui/toast/ToastHost";
 import { quotationCatalogsApi } from "@/services/crmApi";
+import {
+  areaUnitOptionsFromUoms,
+  formatAreaLabel,
+  parseAreaLabel,
+  type UomLike,
+} from "@/lib/areaUnits";
 
 const field =
   "w-full border-0 bg-transparent px-0 py-0 outline-none placeholder:text-black/30";
@@ -300,6 +306,7 @@ function TablePage({
   rows,
   selectedIds,
   doc,
+  areaUoms,
   onDoc,
   onRow,
   onLineItem,
@@ -324,6 +331,7 @@ function TablePage({
   rows: CatalogRow[];
   selectedIds: Set<string>;
   doc: KitchenCatalogDoc;
+  areaUoms: UomLike[];
   onDoc: (patch: Partial<KitchenCatalogDoc>) => void;
   onRow: (id: string, patch: Partial<CatalogRow>) => void;
   onLineItem: (rowId: string, lineId: string, patch: Partial<CatalogLineItem>) => void;
@@ -573,20 +581,50 @@ function TablePage({
                           </div>
                           <label
                             className={`catalog-desc-area${
-                              line.area ? "" : " no-print"
+                              parseAreaLabel(line.area).num
+                                ? ""
+                                : " no-print"
                             }`}
                           >
                             <span>Area</span>
-                            <input
-                              value={line.area || ""}
-                              onChange={(e) =>
-                                onLineItem(row.id, line.id, {
-                                  area: e.target.value,
-                                })
-                              }
-                              className={`${field} text-[11px] font-semibold text-[#1a1410]`}
-                              placeholder="—"
-                            />
+                            <span className="catalog-area-field">
+                              <input
+                                value={parseAreaLabel(line.area).num}
+                                onChange={(e) =>
+                                  onLineItem(row.id, line.id, {
+                                    area: formatAreaLabel(
+                                      e.target.value,
+                                      parseAreaLabel(line.area).unit
+                                    ),
+                                  })
+                                }
+                                inputMode="decimal"
+                                className={`${field} catalog-area-input text-[11px] font-semibold text-[#1a1410]`}
+                                placeholder="—"
+                              />
+                              <select
+                                value={parseAreaLabel(line.area).unit}
+                                onChange={(e) =>
+                                  onLineItem(row.id, line.id, {
+                                    area: formatAreaLabel(
+                                      parseAreaLabel(line.area).num,
+                                      e.target.value
+                                    ),
+                                  })
+                                }
+                                aria-label="Area unit"
+                                className="catalog-area-unit"
+                              >
+                                {areaUnitOptionsFromUoms(
+                                  areaUoms,
+                                  parseAreaLabel(line.area).unit
+                                ).map((opt) => (
+                                  <option key={opt.value} value={opt.value}>
+                                    {opt.label}
+                                  </option>
+                                ))}
+                              </select>
+                            </span>
                           </label>
                           {Number(String(line.price || "").replace(/[^\d.-]/g, "")) >
                           0 ? (
@@ -637,17 +675,44 @@ function TablePage({
                 />
               </td>
               <td className="col-area text-center font-bold align-middle">
-                <textarea
-                  value={
-                    /^sq\.?\s*ft\.?$/i.test(String(row.area || "").trim())
-                      ? ""
-                      : row.area || ""
-                  }
-                  onChange={(e) => onRow(row.id, { area: e.target.value })}
-                  rows={2}
-                  className={`${area} text-center font-bold text-[#1a1410]`}
-                  placeholder="Area"
-                />
+                <span className="catalog-area-field catalog-area-field--col">
+                  <input
+                    value={parseAreaLabel(row.area).num}
+                    onChange={(e) =>
+                      onRow(row.id, {
+                        area: formatAreaLabel(
+                          e.target.value,
+                          parseAreaLabel(row.area).unit
+                        ),
+                      })
+                    }
+                    inputMode="decimal"
+                    className={`${field} catalog-area-input text-center font-bold text-[#1a1410]`}
+                    placeholder="Area"
+                  />
+                  <select
+                    value={parseAreaLabel(row.area).unit}
+                    onChange={(e) =>
+                      onRow(row.id, {
+                        area: formatAreaLabel(
+                          parseAreaLabel(row.area).num,
+                          e.target.value
+                        ),
+                      })
+                    }
+                    aria-label="Area unit"
+                    className="catalog-area-unit"
+                  >
+                    {areaUnitOptionsFromUoms(
+                      areaUoms,
+                      parseAreaLabel(row.area).unit
+                    ).map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </span>
               </td>
               <td className="col-pics align-middle">
                 <div className="pic-grid flex flex-wrap gap-2">
@@ -760,6 +825,7 @@ export default function CatalogPdfEditor() {
     QuotationCollectionLike[]
   >([]);
   const [quotationId, setQuotationId] = useState("");
+  const [areaUoms, setAreaUoms] = useState<UomLike[]>([]);
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [catalogError, setCatalogError] = useState("");
   const [catalogNote, setCatalogNote] = useState("");
@@ -795,6 +861,7 @@ export default function CatalogPdfEditor() {
         );
         setQuotationCollections(collections);
         setQuotationCatalogs(catalogs);
+        setAreaUoms((bundle?.uoms || []) as UomLike[]);
         const ordered = sortCatalogsByCollection(catalogs);
         if (ordered[0]?.id) setQuotationId(String(ordered[0].id));
 
@@ -1040,6 +1107,7 @@ export default function CatalogPdfEditor() {
             collections
           )
         );
+        setAreaUoms((bundle?.uoms || []) as UomLike[]);
       } catch {
         /* ignore */
       }
@@ -1747,7 +1815,9 @@ export default function CatalogPdfEditor() {
                         {String(catalog.name || catalog.id)}
                         {catalog.model ? ` · ${catalog.model}` : ""}
                         {Number(catalog.areaSize) > 0
-                          ? ` · ${Number(catalog.areaSize)} sq.ft`
+                          ? ` · ${Number(catalog.areaSize)} ${String(
+                              catalog.areaUnit || "sq.ft"
+                            ).trim()}`
                           : ""}
                       </option>
                     ))}
@@ -2048,6 +2118,36 @@ export default function CatalogPdfEditor() {
         .catalog-desc-area input {
           color: #1a1410;
           min-width: 4rem;
+        }
+        .catalog-area-field {
+          display: inline-flex;
+          align-items: baseline;
+          gap: 4px;
+          min-width: 0;
+        }
+        .catalog-area-field .catalog-area-input {
+          width: 3.5rem;
+          min-width: 2.5rem;
+          flex: 0 1 auto;
+        }
+        .catalog-area-field .catalog-area-unit {
+          flex: 0 0 auto;
+          border: 0;
+          background: transparent;
+          color: #1a1410;
+          font: inherit;
+          font-size: 11px;
+          font-weight: 600;
+          outline: none;
+          cursor: pointer;
+          padding: 0;
+        }
+        .catalog-area-field--col {
+          justify-content: center;
+          width: 100%;
+        }
+        .col-area .catalog-area-field--col .catalog-area-input {
+          width: 3rem;
         }
         .catalog-desc-price {
           display: flex;
@@ -2673,6 +2773,7 @@ export default function CatalogPdfEditor() {
               rows={rows}
               selectedIds={selectedIds}
               doc={doc}
+              areaUoms={areaUoms}
               onDoc={patchDoc}
               onRow={updateRow}
               onLineItem={updateLineItem}

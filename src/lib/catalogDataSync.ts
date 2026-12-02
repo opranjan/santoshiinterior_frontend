@@ -16,6 +16,17 @@ export function parseAreaSqFt(text: string): number {
   return m ? Number(m[1]) : 0;
 }
 
+export function parseAreaUnit(text: string, fallback = "sq.ft"): string {
+  const m = String(text || "").match(/\d[\d,]*(?:\.\d+)?/);
+  if (!m || m.index == null) return fallback;
+  const suffix = String(text || "")
+    .slice(m.index + m[0].length)
+    .replace(/^[)\s]+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  return suffix || fallback;
+}
+
 export function parseRatePrice(rate: string): number {
   const m = String(rate || "").match(/[\d,]+(\.\d+)?/);
   if (!m) return 0;
@@ -209,6 +220,7 @@ export async function updateCatalogDataFromDoc(
         await quotationCatalogsApi.update(catalogId, {
           model: row.model,
           areaSize: Number(String(row.area || "").replace(/[^\d.-]/g, "")) || 0,
+          areaUnit: parseAreaUnit(String(row.area || "")),
         });
         updated += 1;
       } catch (err) {

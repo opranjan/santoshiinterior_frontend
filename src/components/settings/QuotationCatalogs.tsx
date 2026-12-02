@@ -1548,7 +1548,7 @@ export default function QuotationCatalogs() {
                     { label: "Cover Image", className: "w-32" },
                     { label: "Items", className: "w-28" },
                     { label: "Model", className: "w-36" },
-                    { label: "Area (sq.ft)", className: "w-28" },
+                    { label: "Area", className: "w-28" },
                     {
                       label: "PER SQ FT/QTY/PRICE",
                       className: "w-40",
@@ -1642,7 +1642,9 @@ export default function QuotationCatalogs() {
                       </td>
                       <td className="px-4 py-4 text-sm text-gray-700 dark:text-gray-300">
                         {Number(row.areaSize) > 0
-                          ? Number(row.areaSize).toLocaleString("en-IN")
+                          ? `${Number(row.areaSize).toLocaleString("en-IN")} ${String(
+                              row.areaUnit || "sq.ft"
+                            ).trim()}`
                           : "—"}
                       </td>
                       <td className="px-4 py-4 text-sm font-semibold text-gray-900 dark:text-white/90">

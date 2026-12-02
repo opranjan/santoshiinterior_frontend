@@ -87,8 +87,10 @@ export type CatalogRecord = {
   description: string;
   /** Catalog-level model / series */
   model?: string;
-  /** Area size in sq.ft */
+  /** Area size value (unit in `areaUnit`) */
   areaSize?: number;
+  /** Area unit, chosen from the UOMs list (e.g. "Sq Ft", "SQ MT") */
+  areaUnit?: string;
   coverImage?: string;
   status?: CatalogStatus;
   items: number;
@@ -322,6 +324,7 @@ function normalizeCatalogRecord(c: Partial<CatalogRecord> & { id?: string }): Ca
     description: String(c.description || ""),
     model: String(c.model || ""),
     areaSize: Number(c.areaSize) || 0,
+    areaUnit: String((c as { areaUnit?: unknown }).areaUnit || "sq.ft").trim() || "sq.ft",
     coverImage: c.coverImage || undefined,
     status:
       c.status === "DRAFT" || c.status === "ARCHIVED" || c.status === "ACTIVE"
