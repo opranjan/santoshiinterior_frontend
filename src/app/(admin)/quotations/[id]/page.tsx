@@ -8,10 +8,10 @@ export const metadata: Metadata = {
 };
 
 type Props = {
-  params: Promise<{ id: string }> | { id: string };
+  params: Promise<{ id: string }>;
 };
 
 export default async function Page({ params }: Props) {
-  const resolved = await Promise.resolve(params);
+  const resolved = await params;
   return <QuotationMaker quotationId={resolved.id} />;
 }

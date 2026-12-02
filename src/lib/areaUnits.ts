@@ -65,7 +65,7 @@ export function parseAreaLabel(
   }
   const num = match[1].replace(/,/g, "");
   const suffix = raw
-    .slice(match.index + match[0].length)
+    .slice((match.index ?? 0) + match[0].length)
     .replace(/^[)\s]+/, "")
     .replace(/\s+/g, " ")
     .trim();
