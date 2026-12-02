@@ -664,7 +664,7 @@ export default function WhatsAppCommunicationHub({
                       </div>
                     </div>
                   </button>
-                  <div className="mt-1 flex shrink-0 items-center gap-1 opacity-0 transition group-hover:opacity-100 focus-within:opacity-100">
+                  <div className="mt-1 flex shrink-0 items-center gap-1 opacity-100 transition md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100">
                     {viewMode === "campaign" && item.canAddToLeads !== false ? (
                       <button
                         type="button"
@@ -703,7 +703,7 @@ export default function WhatsAppCommunicationHub({
                         }}
                         title="Move to archive"
                         aria-label="Move to archive"
-                        className="inline-flex h-7 w-7 items-center justify-center rounded-full text-[#8696a0] hover:bg-[#e9edef] hover:text-[#54656f] disabled:opacity-60 dark:hover:bg-[#2a3942]"
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#f0f2f5] text-[#3b4a54] hover:bg-[#e9edef] hover:text-[#111b21] disabled:opacity-60 dark:bg-[#2a3942] dark:text-[#e9edef] md:h-7 md:w-7 md:bg-transparent md:text-[#8696a0] md:dark:bg-transparent"
                       >
                         {archivingId === rowKey ? (
                           "…"

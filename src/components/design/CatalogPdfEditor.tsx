@@ -571,6 +571,23 @@ function TablePage({
                               />
                             </label>
                           </div>
+                          <label
+                            className={`catalog-desc-area${
+                              line.area ? "" : " no-print"
+                            }`}
+                          >
+                            <span>Area</span>
+                            <input
+                              value={line.area || ""}
+                              onChange={(e) =>
+                                onLineItem(row.id, line.id, {
+                                  area: e.target.value,
+                                })
+                              }
+                              className={`${field} text-[11px] font-semibold text-[#1a1410]`}
+                              placeholder="—"
+                            />
+                          </label>
                           {Number(String(line.price || "").replace(/[^\d.-]/g, "")) >
                           0 ? (
                             <label className="catalog-desc-price">
@@ -621,11 +638,15 @@ function TablePage({
               </td>
               <td className="col-area text-center font-bold align-middle">
                 <textarea
-                  value={row.area || ""}
+                  value={
+                    /^sq\.?\s*ft\.?$/i.test(String(row.area || "").trim())
+                      ? ""
+                      : row.area || ""
+                  }
                   onChange={(e) => onRow(row.id, { area: e.target.value })}
                   rows={2}
-                  className={`${area} text-center font-bold`}
-                  placeholder="sq.ft"
+                  className={`${area} text-center font-bold text-[#1a1410]`}
+                  placeholder="Area"
                 />
               </td>
               <td className="col-pics align-middle">
@@ -2014,6 +2035,18 @@ export default function CatalogPdfEditor() {
           color: #1a1410;
           font-size: 15px;
           font-weight: 700;
+          min-width: 4rem;
+        }
+        .catalog-desc-area {
+          display: flex;
+          align-items: baseline;
+          gap: 4px;
+          color: #1a1410;
+          font-size: 11px;
+          font-weight: 600;
+        }
+        .catalog-desc-area input {
+          color: #1a1410;
           min-width: 4rem;
         }
         .catalog-desc-price {

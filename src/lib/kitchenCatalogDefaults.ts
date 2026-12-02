@@ -39,6 +39,8 @@ export type CatalogLineItem = {
   /** Item display name */
   name?: string;
   warranty?: string;
+  /** Area label shown under the item (copied from the catalog area size) */
+  area?: string;
   price?: string;
   imageUrl?: string;
 };

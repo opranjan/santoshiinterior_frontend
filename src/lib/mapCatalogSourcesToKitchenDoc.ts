@@ -56,10 +56,14 @@ export type QuotationCatalogLike = {
   items?: QuotationCatalogItemLike[] | number;
 };
 
-function formatCatalogAreaSize(value: unknown): string {
-  const n = Number(value);
+export function formatCatalogAreaSize(value: unknown): string {
+  if (value == null) return "";
+  const raw = String(value).trim();
+  if (!raw || /^sq\.?\s*ft\.?$/i.test(raw)) return "";
+  const n = Number(raw.replace(/[^\d.]/g, ""));
   if (!Number.isFinite(n) || n <= 0) return "";
-  return `${n} (SQ.FT)`;
+  const text = Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100);
+  return `${text} sq.ft`;
 }
 
 export type QuotationCollectionLike = {
@@ -207,6 +211,11 @@ function catalogToRow(
     String(catalog.model || "").trim() ||
     String(catalog.name || "").trim() ||
     `Catalog ${sr}`;
+  const areaLabel = formatCatalogAreaSize(
+    catalog.areaSize ??
+      (catalog as { area?: unknown }).area ??
+      (catalog as { areaSqFt?: unknown }).areaSqFt
+  );
   const lineItems = items.map((item, idx) => {
     const body = itemDescriptionText(item) || String(item.name || "").trim();
     const numbered = body ? `${idx + 1}) ${body}` : `${idx + 1})`;
@@ -216,6 +225,7 @@ function catalogToRow(
       text: numbered,
       name: String(item.name || "").trim() || undefined,
       warranty: String(item.warranty || "").trim() || undefined,
+      area: areaLabel || undefined,
       price: formatMoney(item.price) || undefined,
       imageUrl: itemImageUrl(item) || undefined,
     };
@@ -229,7 +239,11 @@ function catalogToRow(
     pageId,
     sr,
     model,
-    area: formatCatalogAreaSize(catalog.areaSize),
+    area: formatCatalogAreaSize(
+      catalog.areaSize ??
+        (catalog as { area?: unknown; areaSqFt?: unknown }).area ??
+        (catalog as { areaSqFt?: unknown }).areaSqFt
+    ),
     rate: total > 0 ? `total ${Math.round(total)}` : "",
     description: descriptionFallback,
     pictures: picturesFromUrl(catalog.coverImage),

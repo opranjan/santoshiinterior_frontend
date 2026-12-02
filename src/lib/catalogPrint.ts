@@ -307,6 +307,9 @@ const PRINT_STYLES = `
     font-weight: 800;
     line-height: 1.2;
   }
+  .catalog-desc-area,
+  .catalog-desc-area span,
+  .catalog-desc-area div,
   .catalog-desc-price,
   .catalog-desc-price span,
   .catalog-desc-price div {
