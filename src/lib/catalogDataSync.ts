@@ -247,6 +247,8 @@ export async function updateCatalogDataFromDoc(
             description: bareText,
             warranty: line.warranty || "",
             price: parseRatePrice(line.price || ""),
+            qty: parseAreaSqFt(String(line.qty || "")),
+            uom: parseAreaUnit(String(line.qty || ""), "NOS"),
             imageUrl: line.imageUrl || undefined,
           });
           updated += 1;

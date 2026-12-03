@@ -211,6 +211,7 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
   const [formDescription, setFormDescription] = useState("");
   const [formSpecification, setFormSpecification] = useState("");
   const [formPrice, setFormPrice] = useState("");
+  const [formQty, setFormQty] = useState("");
   const [formUom, setFormUom] = useState("");
   const [formImageUrl, setFormImageUrl] = useState("");
   const [imageUploading, setImageUploading] = useState(false);
@@ -414,6 +415,7 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
         : []
     );
     setFormPrice(String(item.price));
+    setFormQty(Number(item.qty) > 0 ? String(item.qty) : "");
     setFormUom(item.uom || item.unit || "");
     setFormImageUrl(item.imageUrl || imgs[0]?.imageUrl || "");
     setFormMargin(String(item.margin ?? 0));
@@ -542,6 +544,7 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
     setFormImages([]);
     setFormDescriptionItems([]);
     setFormPrice("");
+    setFormQty("");
     setFormUom(uoms[0]?.abbreviation || uoms[0]?.name || "Unit");
     setFormImageUrl("");
     setFormMargin("0");
@@ -636,6 +639,7 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
         : []
     );
     setFormPrice(String(item.price));
+    setFormQty(Number(item.qty) > 0 ? String(item.qty) : "");
     setFormUom(item.uom || item.unit || "");
     setFormImageUrl(item.imageUrl || imgs[0]?.imageUrl || "");
     setFormMargin(String(item.margin ?? 0));
@@ -772,6 +776,7 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
       model: "",
       warranty: warrantyText,
       priceType: formPriceType,
+      qty: Number(formQty) || 0,
       price:
         descriptionItems.length && !(Number(formPrice) > 0)
           ? nestedTotal
@@ -1306,7 +1311,7 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
 
           <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm dark:border-gray-800">
               <div className="max-w-full overflow-x-auto">
-                <table className="min-w-[1420px] w-full border-collapse">
+                <table className="min-w-[1560px] w-full border-collapse">
                   <thead>
                     <tr className="border-b border-gray-100 bg-[#fafafa] dark:bg-white/[0.03]">
                       {[
@@ -1320,6 +1325,7 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
                         { label: "Description", className: "min-w-[200px]" },
                         { label: "Warranty", className: "w-28" },
                         { label: "Price", className: "w-28" },
+                        { label: "Quantity", className: "w-28" },
                         { label: "Price Type", className: "w-28" },
                         { label: "Status", className: "w-28" },
                         { label: "Actions", className: "w-52" },
@@ -1410,6 +1416,13 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
                           <td className="px-3 py-3.5 text-sm font-semibold text-gray-900 dark:text-white/90">
                             ₹{" "}
                             {(Number(item.price) || 0).toLocaleString("en-IN")}
+                          </td>
+                          <td className="px-3 py-3.5 text-sm text-gray-700 dark:text-gray-300">
+                            {Number(item.qty) > 0
+                              ? `${Number(item.qty).toLocaleString("en-IN")} ${String(
+                                  item.uom || item.unit || ""
+                                ).trim()}`
+                              : "—"}
                           </td>
                           <td className="px-3 py-3.5">
                             <span
@@ -1899,6 +1912,18 @@ export default function CatalogDetail({ catalogId, itemFormId }: Props) {
                         );
                       })}
                     </select>
+                  </div>
+                  <div>
+                    <Label>Quantity</Label>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={formQty}
+                      onChange={(e) => setFormQty(e.target.value)}
+                      className={fieldClass}
+                      placeholder="e.g. 2"
+                    />
                   </div>
                   <div>
                     <Label>Warranty Duration</Label>

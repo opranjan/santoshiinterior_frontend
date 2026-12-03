@@ -579,53 +579,109 @@ function TablePage({
                               />
                             </label>
                           </div>
-                          <label
-                            className={`catalog-desc-area${
-                              parseAreaLabel(line.area).num
+                          <div
+                            className={`catalog-desc-meta${
+                              parseAreaLabel(line.area).num ||
+                              parseAreaLabel(line.qty, "NOS").num
                                 ? ""
                                 : " no-print"
                             }`}
                           >
-                            <span>Area</span>
-                            <span className="catalog-area-field">
-                              <input
-                                value={parseAreaLabel(line.area).num}
-                                onChange={(e) =>
-                                  onLineItem(row.id, line.id, {
-                                    area: formatAreaLabel(
-                                      e.target.value,
-                                      parseAreaLabel(line.area).unit
-                                    ),
-                                  })
-                                }
-                                inputMode="decimal"
-                                className={`${field} catalog-area-input text-[11px] font-semibold text-[#1a1410]`}
-                                placeholder="—"
-                              />
-                              <select
-                                value={parseAreaLabel(line.area).unit}
-                                onChange={(e) =>
-                                  onLineItem(row.id, line.id, {
-                                    area: formatAreaLabel(
-                                      parseAreaLabel(line.area).num,
-                                      e.target.value
-                                    ),
-                                  })
-                                }
-                                aria-label="Area unit"
-                                className="catalog-area-unit"
-                              >
-                                {areaUnitOptionsFromUoms(
-                                  areaUoms,
-                                  parseAreaLabel(line.area).unit
-                                ).map((opt) => (
-                                  <option key={opt.value} value={opt.value}>
-                                    {opt.label}
-                                  </option>
-                                ))}
-                              </select>
-                            </span>
-                          </label>
+                            <label
+                              className={`catalog-desc-area${
+                                parseAreaLabel(line.area).num
+                                  ? ""
+                                  : " no-print"
+                              }`}
+                            >
+                              <span>Area</span>
+                              <span className="catalog-area-field">
+                                <input
+                                  value={parseAreaLabel(line.area).num}
+                                  onChange={(e) =>
+                                    onLineItem(row.id, line.id, {
+                                      area: formatAreaLabel(
+                                        e.target.value,
+                                        parseAreaLabel(line.area).unit
+                                      ),
+                                    })
+                                  }
+                                  inputMode="decimal"
+                                  className={`${field.replace("w-full ", "")} catalog-area-input text-[11px] font-semibold text-[#1a1410]`}
+                                  placeholder="—"
+                                />
+                                <select
+                                  value={parseAreaLabel(line.area).unit}
+                                  onChange={(e) =>
+                                    onLineItem(row.id, line.id, {
+                                      area: formatAreaLabel(
+                                        parseAreaLabel(line.area).num,
+                                        e.target.value
+                                      ),
+                                    })
+                                  }
+                                  aria-label="Area unit"
+                                  className="catalog-area-unit"
+                                >
+                                  {areaUnitOptionsFromUoms(
+                                    areaUoms,
+                                    parseAreaLabel(line.area).unit
+                                  ).map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </span>
+                            </label>
+                            <label
+                              className={`catalog-desc-qty${
+                                parseAreaLabel(line.qty, "NOS").num
+                                  ? ""
+                                  : " no-print"
+                              }`}
+                            >
+                              <span>Qty</span>
+                              <span className="catalog-area-field">
+                                <input
+                                  value={parseAreaLabel(line.qty, "NOS").num}
+                                  onChange={(e) =>
+                                    onLineItem(row.id, line.id, {
+                                      qty: formatAreaLabel(
+                                        e.target.value,
+                                        parseAreaLabel(line.qty, "NOS").unit
+                                      ),
+                                    })
+                                  }
+                                  inputMode="decimal"
+                                  className={`${field.replace("w-full ", "")} catalog-area-input text-[11px] font-semibold text-[#1a1410]`}
+                                  placeholder="—"
+                                />
+                                <select
+                                  value={parseAreaLabel(line.qty, "NOS").unit}
+                                  onChange={(e) =>
+                                    onLineItem(row.id, line.id, {
+                                      qty: formatAreaLabel(
+                                        parseAreaLabel(line.qty, "NOS").num,
+                                        e.target.value
+                                      ),
+                                    })
+                                  }
+                                  aria-label="Quantity unit"
+                                  className="catalog-area-unit"
+                                >
+                                  {areaUnitOptionsFromUoms(
+                                    areaUoms,
+                                    parseAreaLabel(line.qty, "NOS").unit
+                                  ).map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </select>
+                              </span>
+                            </label>
+                          </div>
                           {Number(String(line.price || "").replace(/[^\d.-]/g, "")) >
                           0 ? (
                             <label className="catalog-desc-price">
@@ -2107,28 +2163,36 @@ export default function CatalogPdfEditor() {
           font-weight: 700;
           min-width: 4rem;
         }
-        .catalog-desc-area {
+        .catalog-desc-meta {
           display: flex;
+          flex-wrap: wrap;
           align-items: baseline;
-          gap: 4px;
+          gap: 4px 20px;
+        }
+        .catalog-desc-area,
+        .catalog-desc-qty {
+          display: inline-flex;
+          align-items: baseline;
+          gap: 6px;
           color: #1a1410;
           font-size: 11px;
           font-weight: 600;
         }
-        .catalog-desc-area input {
-          color: #1a1410;
-          min-width: 4rem;
+        .catalog-desc-area span:first-child,
+        .catalog-desc-qty span:first-child {
+          font-weight: 700;
         }
         .catalog-area-field {
           display: inline-flex;
           align-items: baseline;
-          gap: 4px;
+          gap: 2px;
           min-width: 0;
+          border-bottom: 1px solid #e4d7c1;
+          padding-bottom: 1px;
         }
         .catalog-area-field .catalog-area-input {
-          width: 3.5rem;
-          min-width: 2.5rem;
-          flex: 0 1 auto;
+          width: 3rem;
+          flex: 0 0 auto;
         }
         .catalog-area-field .catalog-area-unit {
           flex: 0 0 auto;

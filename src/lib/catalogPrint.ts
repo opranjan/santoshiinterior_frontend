@@ -307,9 +307,18 @@ const PRINT_STYLES = `
     font-weight: 800;
     line-height: 1.2;
   }
+  .catalog-desc-meta {
+    display: flex !important;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 1mm 6mm;
+  }
   .catalog-desc-area,
   .catalog-desc-area span,
   .catalog-desc-area div,
+  .catalog-desc-qty,
+  .catalog-desc-qty span,
+  .catalog-desc-qty div,
   .catalog-desc-price,
   .catalog-desc-price span,
   .catalog-desc-price div {

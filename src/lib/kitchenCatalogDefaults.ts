@@ -41,6 +41,8 @@ export type CatalogLineItem = {
   warranty?: string;
   /** Area label shown under the item (copied from the catalog area size) */
   area?: string;
+  /** Quantity label, e.g. "2 NOS" (number + UOM from the UOMs list) */
+  qty?: string;
   price?: string;
   imageUrl?: string;
 };

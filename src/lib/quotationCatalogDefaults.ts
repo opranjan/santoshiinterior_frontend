@@ -33,6 +33,8 @@ export type CatalogItem = {
   warranty?: string;
   price: number;
   priceType?: CatalogPriceType;
+  /** Quantity (0 = not set) */
+  qty?: number;
   uom: string;
   unit?: string;
   imageUrl?: string;

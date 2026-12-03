@@ -35,6 +35,7 @@ export type QuotationCatalogItemLike = {
   specification?: string;
   warranty?: string;
   price?: number | string;
+  qty?: number | string;
   uom?: string;
   imageUrl?: string | null;
   image?: string | null;
@@ -239,6 +240,13 @@ function catalogToRow(
       name: String(item.name || "").trim() || undefined,
       warranty: String(item.warranty || "").trim() || undefined,
       area: areaLabel || undefined,
+      qty: (() => {
+        const q = Number(item.qty) || 0;
+        if (!q) return undefined;
+        const unit = String(item.uom || "").trim() || "NOS";
+        const text = Number.isInteger(q) ? String(q) : String(Math.round(q * 100) / 100);
+        return `${text} ${unit}`;
+      })(),
       price: formatMoney(item.price) || undefined,
       imageUrl: itemImageUrl(item) || undefined,
     };
