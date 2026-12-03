@@ -801,6 +801,8 @@ function catalogPackageFromPicks(
       imageUrl: item.imageUrl || item.image || undefined,
       price: Number(item.price) || 0,
       warranty: String(item.warranty || "").trim() || undefined,
+      qty: Number(item.qty) || 0,
+      uom: String(item.uom || item.unit || "").trim() || undefined,
     };
   });
   const total = nested.reduce((sum, row) => sum + (Number(row.price) || 0), 0);

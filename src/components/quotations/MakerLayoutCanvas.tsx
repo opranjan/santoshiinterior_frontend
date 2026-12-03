@@ -124,6 +124,8 @@ export type MakerNestedItemLite = {
   imageUrl?: string;
   price: number;
   warranty?: string;
+  qty?: number;
+  uom?: string;
 };
 
 export type MakerItemLite = {
@@ -1363,11 +1365,11 @@ export default function MakerLayoutCanvas({
                           QTY
                         </th>
                         <th className="border border-neutral-900 px-3 py-2.5 text-right">
-                          Price
-                        </th>
-                        <th className="border border-neutral-900 px-3 py-2.5 text-right">
                           GST
                           {taxPercent > 0 ? ` ${taxPercent}%` : ""}
+                        </th>
+                        <th className="border border-neutral-900 px-3 py-2.5 text-right">
+                          Price
                         </th>
                       </tr>
                     </thead>
@@ -1433,6 +1435,15 @@ export default function MakerLayoutCanvas({
                                                 Warranty {row.warranty}
                                               </span>
                                             ) : null}
+                                            {Number(row.qty || 0) > 0 ? (
+                                              <span className="quotation-nested-meta-bit">
+                                                Qty{" "}
+                                                {Number(row.qty || 0).toLocaleString(
+                                                  "en-IN"
+                                                )}
+                                                {row.uom ? ` ${row.uom}` : ""}
+                                              </span>
+                                            ) : null}
                                             <span className="quotation-nested-meta-bit">
                                               Price ₹{" "}
                                               {Number(row.price || 0).toLocaleString(
@@ -1488,13 +1499,13 @@ export default function MakerLayoutCanvas({
                             <td className="border border-neutral-300 px-3 py-2.5 align-middle text-center">
                               {item.qty}
                             </td>
-                            <td className="border border-neutral-300 px-3 py-2.5 text-right align-middle font-semibold">
-                              ₹ {Math.round(lineTotal).toLocaleString("en-IN")}
-                            </td>
                             <td className="border border-neutral-300 px-3 py-2.5 text-right align-middle font-medium text-neutral-800">
                               {lineGst > 0
                                 ? `₹ ${Math.round(lineGst).toLocaleString("en-IN")}`
                                 : "—"}
+                            </td>
+                            <td className="border border-neutral-300 px-3 py-2.5 text-right align-middle font-semibold">
+                              ₹ {Math.round(lineTotal).toLocaleString("en-IN")}
                             </td>
                           </tr>
                         );

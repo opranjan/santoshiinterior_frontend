@@ -5,6 +5,10 @@ export type CatalogDescriptionItem = {
   imageUrl?: string;
   price: number;
   warranty?: string;
+  /** Quantity from the catalog item (0/undefined = not set) */
+  qty?: number;
+  /** Unit (UOM) for the quantity */
+  uom?: string;
 };
 
 export type CatalogPriceType = "FIXED" | "PER_SQ_FT" | "PER_QTY" | "TOTAL";
