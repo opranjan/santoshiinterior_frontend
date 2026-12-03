@@ -72,7 +72,7 @@ export const CRM_ROLES: RoleDefinition[] = [
     label: "Designer",
     global: false,
     description: "Access design modules and linked project files.",
-    permissions: ["design.manage", "projects.view", "documents.manage"],
+    permissions: ["design.manage", "projects.view", "documents.manage", "quotations.create"],
   },
   {
     key: "SITE",
