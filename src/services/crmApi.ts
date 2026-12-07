@@ -343,7 +343,11 @@ export const leadsApi = {
     ),
   listMessages: (id: string) =>
     api.get<LeadMessageDto[]>(`/leads/${id}/messages`),
-  addToLeads: (body: { contactId?: string; leadId?: string }) =>
+  addToLeads: (body: {
+    contactId?: string;
+    leadId?: string;
+    storeId?: string | null;
+  }) =>
     api.post<{ lead: LeadDto; alreadyLead?: boolean }>(
       "/leads/messaging/add-to-leads",
       body

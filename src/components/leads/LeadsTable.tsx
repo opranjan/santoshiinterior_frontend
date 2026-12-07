@@ -30,10 +30,12 @@ import BulkLeadActionsModal, {
   type BulkLeadAction,
 } from "@/components/leads/BulkLeadActionsModal";
 import ConvertLeadToProjectModal from "@/components/leads/ConvertLeadToProjectModal";
+import LeadStoreTransferModal from "@/components/leads/LeadStoreTransferModal";
 import LeadColumnFilterMenu from "@/components/leads/LeadColumnFilterMenu";
 import { useAuth } from "@/context/AuthContext";
 import { useStoreScope } from "@/context/StoreContext";
 import { hasAnyPermission } from "@/lib/permissions";
+import { emitLeadsChanged, onLeadsChanged } from "@/lib/crmEvents";
 import DatePickerField from "@/components/form/DatePickerField";
 import { toastError, toastSuccess, toastWarning } from "@/components/ui/toast/ToastHost";
 
@@ -71,6 +73,7 @@ type Lead = {
   phone: string;
   email: string;
   store: string;
+  storeId: string | null;
   projectName: string;
   projectType: string;
   scope: string;
@@ -464,7 +467,7 @@ const DEFAULT_COLUMN_WIDTHS: Record<LeadColumn, number> = {
   FY: 80,
   "Created Date": 150,
   "Last Update": 150,
-  Actions: 300,
+  Actions: 360,
 };
 
 function loadStoredColumnWidths(): Record<LeadColumn, number> {
@@ -514,6 +517,7 @@ function mapLeadDto(dto: LeadDto): Lead {
     phone: dto.phone,
     email: dto.email || "",
     store: dto.store?.name || "",
+    storeId: dto.storeId || dto.store?.id || null,
     projectName: getLeadProjectName(dto.projectName, dto.project?.name),
     projectType: dto.projectType || "",
     scope: dto.scope || "",
@@ -571,18 +575,29 @@ export default function LeadsTable() {
     "messages.send",
   ]);
   const searchParams = useSearchParams();
-  const { storeId: scopedStoreId } = useStoreScope();
+  const {
+    storeId: scopedStoreId,
+    stores: scopedStores,
+    canSelectStore,
+  } = useStoreScope();
   const storeFilterId = searchParams.get("storeId") || scopedStoreId || "";
+  const canTransferStore =
+    canSelectStore &&
+    (isSuperAdmin ||
+      hasAnyPermission(user, ["leads.manage", "sales.full", "sales.manage"]));
   const [storeFilterName, setStoreFilterName] = useState("");
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
+  const refreshInFlightRef = useRef(false);
   const [assigneeOptions, setAssigneeOptions] = useState<AssigneeOption[]>([]);
   const [assigneeGroups, setAssigneeGroups] = useState<LeadAssigneeGroups>(emptyAssigneeGroups);
   const [assigneesLoading, setAssigneesLoading] = useState(false);
   const [bulkOpen, setBulkOpen] = useState(false);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [convertTarget, setConvertTarget] = useState<Lead | null>(null);
+  const [transferTarget, setTransferTarget] = useState<Lead | null>(null);
   const [columnsOpen, setColumnsOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const columnsMenuRef = useRef<HTMLDivElement | null>(null);
@@ -766,7 +781,31 @@ export default function LeadsTable() {
     CHECKBOX_COL_WIDTH +
     visibleTableColumns.reduce((sum, col) => sum + columnWidths[col], 0);
 
-  const fetchLeads = async () => {
+  const fetchAssignees = useCallback(async () => {
+    setAssigneesLoading(true);
+    try {
+      const data = await leadsApi.listAssignees();
+      const groups: LeadAssigneeGroups = {
+        all: data.all || [],
+        sales: data.sales || [],
+        designTeam: data.designTeam || [],
+      };
+      setAssigneeGroups(groups);
+      const users = groups.all.map((u) => ({
+        id: u.id,
+        name: u.name,
+        kind: "user" as const,
+      }));
+      setAssigneeOptions([...users, ...teamAssigneeOptions]);
+    } catch {
+      setAssigneeGroups(emptyAssigneeGroups());
+      setAssigneeOptions([...teamAssigneeOptions]);
+    } finally {
+      setAssigneesLoading(false);
+    }
+  }, []);
+
+  const fetchLeads = useCallback(async () => {
     const data = await leadsApi.list({
       limit: 100,
       ...(storeFilterId ? { storeId: storeFilterId } : {}),
@@ -774,7 +813,31 @@ export default function LeadsTable() {
     setLeads(
       data.items.map(mapLeadDto).filter((lead) => !lead.convertedProjectId)
     );
-  };
+  }, [storeFilterId]);
+
+  const refreshAll = useCallback(
+    async (opts?: { silent?: boolean; withAssignees?: boolean }) => {
+      if (refreshInFlightRef.current) return;
+      refreshInFlightRef.current = true;
+      const silent = Boolean(opts?.silent);
+      if (!silent) setRefreshing(true);
+      try {
+        setError("");
+        await Promise.all([
+          fetchLeads(),
+          opts?.withAssignees === false
+            ? Promise.resolve()
+            : fetchAssignees(),
+        ]);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Failed to refresh leads");
+      } finally {
+        refreshInFlightRef.current = false;
+        if (!silent) setRefreshing(false);
+      }
+    },
+    [fetchAssignees, fetchLeads]
+  );
 
   useEffect(() => {
     if (!storeFilterId) {
@@ -792,43 +855,15 @@ export default function LeadsTable() {
   }, [storeFilterId]);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
-      try {
-        setAssigneesLoading(true);
-        const data = await leadsApi.listAssignees();
-        if (cancelled) return;
-        const groups: LeadAssigneeGroups = {
-          all: data.all || [],
-          sales: data.sales || [],
-          designTeam: data.designTeam || [],
-        };
-        setAssigneeGroups(groups);
-        const users = groups.all.map((u) => ({
-          id: u.id,
-          name: u.name,
-          kind: "user" as const,
-        }));
-        setAssigneeOptions([...users, ...teamAssigneeOptions]);
-      } catch {
-        if (!cancelled) {
-          setAssigneeGroups(emptyAssigneeGroups());
-          setAssigneeOptions([...teamAssigneeOptions]);
-        }
-      } finally {
-        if (!cancelled) setAssigneesLoading(false);
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    void fetchAssignees();
+  }, [fetchAssignees]);
 
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
         setLoading(true);
+        setError("");
         await fetchLeads();
       } catch (err) {
         if (!cancelled) {
@@ -841,7 +876,29 @@ export default function LeadsTable() {
     return () => {
       cancelled = true;
     };
-  }, [storeFilterId]);
+  }, [fetchLeads]);
+
+  useEffect(() => {
+    return onLeadsChanged(() => {
+      void refreshAll({ silent: true });
+    });
+  }, [refreshAll]);
+
+  useEffect(() => {
+    const softRefresh = () => {
+      if (document.visibilityState !== "visible") return;
+      void refreshAll({ silent: true, withAssignees: false });
+    };
+    const onFocus = () => softRefresh();
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", softRefresh);
+    const pollId = window.setInterval(softRefresh, 20000);
+    return () => {
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", softRefresh);
+      window.clearInterval(pollId);
+    };
+  }, [refreshAll]);
   const [search, setSearch] = useState("");
   const [draftFilters, setDraftFilters] = useState<LeadFilters>(defaultLeadFilters);
   const [appliedFilters, setAppliedFilters] = useState<LeadFilters>(defaultLeadFilters);
@@ -1104,6 +1161,8 @@ export default function LeadsTable() {
               ...lead,
               assignedTo: assigneeName,
               assignedToId,
+              salesOwner: assigneeName,
+              salesOwnerId: assignedToId,
             }
           : lead
       )
@@ -1112,9 +1171,13 @@ export default function LeadsTable() {
     if (assignedToId && !option?.id) return;
 
     try {
-      await leadsApi.update(leadId, { assignedToId });
+      await leadsApi.update(leadId, {
+        assignedToId,
+        salesOwnerId: assignedToId,
+      });
+      emitLeadsChanged({ reason: "assign", leadId });
     } catch {
-      await fetchLeads();
+      await refreshAll({ silent: true });
     }
   };
 
@@ -1152,7 +1215,8 @@ export default function LeadsTable() {
         projectType: payload.projectType,
       });
       setSelected([]);
-      await fetchLeads();
+      emitLeadsChanged({ reason: "bulk" });
+      await refreshAll({ silent: true });
     } catch (err) {
       throw new Error(
         err instanceof ApiError ? err.message : "Bulk action failed"
@@ -1167,10 +1231,12 @@ export default function LeadsTable() {
     try {
       setDeleteBusy(true);
       setError("");
-      await leadsApi.remove(deleteTarget.id);
-      setLeads((prev) => prev.filter((lead) => lead.id !== deleteTarget.id));
-      setSelected((prev) => prev.filter((id) => id !== deleteTarget.id));
+      const deletedId = deleteTarget.id;
+      await leadsApi.remove(deletedId);
+      setLeads((prev) => prev.filter((lead) => lead.id !== deletedId));
+      setSelected((prev) => prev.filter((id) => id !== deletedId));
       setDeleteTarget(null);
+      emitLeadsChanged({ reason: "delete", leadId: deletedId });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete lead");
     } finally {
@@ -1188,6 +1254,7 @@ export default function LeadsTable() {
       setLeads((prev) => prev.filter((lead) => !ids.includes(lead.id)));
       setSelected([]);
       setBulkDeleteOpen(false);
+      emitLeadsChanged({ reason: "delete" });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Failed to delete selected leads"
@@ -1215,6 +1282,7 @@ export default function LeadsTable() {
     setStatusSavingId(leadId);
     try {
       await leadsApi.update(leadId, { status: labelToEnum(status) });
+      emitLeadsChanged({ reason: "update", leadId });
     } catch {
       setLeads(prev);
       setError("Failed to save status. Please try again.");
@@ -1231,9 +1299,37 @@ export default function LeadsTable() {
     project: { id: string; name: string };
   }) => {
     if (!convertTarget) return;
-    setLeads((prev) => prev.filter((lead) => lead.id !== convertTarget.id));
-    setSelected((prev) => prev.filter((id) => id !== convertTarget.id));
+    const leadId = convertTarget.id;
+    setLeads((prev) => prev.filter((lead) => lead.id !== leadId));
+    setSelected((prev) => prev.filter((id) => id !== leadId));
     setConvertTarget(null);
+    emitLeadsChanged({ reason: "update", leadId });
+  };
+
+  const handleStoreTransferSuccess = (result: {
+    id: string;
+    storeId: string | null;
+    storeName: string;
+  }) => {
+    if (storeFilterId && result.storeId && result.storeId !== storeFilterId) {
+      setLeads((prev) => prev.filter((lead) => lead.id !== result.id));
+      setSelected((prev) => prev.filter((id) => id !== result.id));
+    } else {
+      setLeads((prev) =>
+        prev.map((lead) =>
+          lead.id === result.id
+            ? { ...lead, storeId: result.storeId, store: result.storeName }
+            : lead
+        )
+      );
+    }
+    setTransferTarget(null);
+    emitLeadsChanged({ reason: "store-transfer", leadId: result.id });
+    toastSuccess(
+      result.storeName
+        ? `Lead moved to ${result.storeName}`
+        : "Lead store updated"
+    );
   };
 
   const openFollowUpModal = (leadId: string) => {
@@ -1543,10 +1639,43 @@ export default function LeadsTable() {
           <p className="mt-1 text-sm text-[#8a7b68]">
             {loading
               ? "Loading pipeline…"
-              : `${filteredLeads.length} lead${filteredLeads.length === 1 ? "" : "s"} · ${leadsValueLabel}`}
+              : refreshing
+                ? "Refreshing pipeline…"
+                : `${filteredLeads.length} lead${filteredLeads.length === 1 ? "" : "s"} · ${leadsValueLabel}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void refreshAll({ withAssignees: true })}
+            disabled={loading || refreshing}
+            className="inline-flex h-11 items-center gap-2 rounded-xl border border-[#eadfcf] bg-white px-4 text-sm font-semibold text-[#5c5348] hover:bg-[#fbf8f3] disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#3a342c] dark:bg-[#1c1914] dark:text-[#d4c8b8]"
+            title="Refresh leads and assignees"
+          >
+            <svg
+              width="15"
+              height="15"
+              viewBox="0 0 24 24"
+              fill="none"
+              aria-hidden
+              className={refreshing || loading ? "animate-spin" : undefined}
+            >
+              <path
+                d="M20 12a8 8 0 1 1-2.34-5.66"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+              />
+              <path
+                d="M20 4v5h-5"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            {refreshing ? "Refreshing…" : "Refresh"}
+          </button>
           <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
             <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#b3a594]">
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none">
@@ -2457,6 +2586,15 @@ export default function LeadsTable() {
                               Assign Project
                             </button>
                           )}
+                          {canTransferStore ? (
+                            <button
+                              type="button"
+                              onClick={() => setTransferTarget(lead)}
+                              className="text-sm font-medium text-[#9a7748] hover:underline"
+                            >
+                              Store Transfer
+                            </button>
+                          ) : null}
                           {canDeleteLeads ? (
                             <button
                               type="button"
@@ -2942,6 +3080,22 @@ export default function LeadsTable() {
         }
         onClose={() => setConvertTarget(null)}
         onSuccess={handleConvertSuccess}
+      />
+
+      <LeadStoreTransferModal
+        lead={
+          transferTarget
+            ? {
+                id: transferTarget.id,
+                clientName: transferTarget.clientName,
+                store: transferTarget.store,
+                storeId: transferTarget.storeId,
+              }
+            : null
+        }
+        stores={scopedStores}
+        onClose={() => setTransferTarget(null)}
+        onSuccess={handleStoreTransferSuccess}
       />
 
       {deleteTarget ? (

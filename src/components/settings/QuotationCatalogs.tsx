@@ -277,6 +277,7 @@ export default function QuotationCatalogs() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | CatalogStatus>("ALL");
+  const [modelFilter, setModelFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState<"newest" | "oldest" | "name">("newest");
   const [page, setPage] = useState(1);
   const pageSize = 10;
@@ -453,18 +454,41 @@ export default function QuotationCatalogs() {
     return rows;
   }, [collections, search]);
 
-  const filteredCatalogs = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    let rows = data.catalogs.filter((c) => {
+  const catalogScopeRows = useMemo(() => {
+    return data.catalogs.filter((c) => {
       if (tab === "collection") {
         if (!drillCollectionId) return false;
-        if ((c.collectionId || "") !== drillCollectionId) return false;
+        return (c.collectionId || "") === drillCollectionId;
       }
+      return true;
+    });
+  }, [data.catalogs, tab, drillCollectionId]);
+
+  const modelOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const row of catalogScopeRows) {
+      const model = String(row.model || "").trim();
+      if (model) set.add(model);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [catalogScopeRows]);
+
+  const filteredCatalogs = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    let rows = catalogScopeRows.filter((c) => {
       if (statusFilter === "ACTIVE" && (c.status || "ACTIVE") !== "ACTIVE") {
         return false;
       }
       if (statusFilter === "DRAFT" && c.status !== "DRAFT") return false;
       if (statusFilter === "ARCHIVED" && c.status !== "ARCHIVED") return false;
+      if (modelFilter !== "ALL") {
+        const model = String(c.model || "").trim();
+        if (modelFilter === "__NONE__") {
+          if (model) return false;
+        } else if (model !== modelFilter) {
+          return false;
+        }
+      }
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
@@ -482,7 +506,7 @@ export default function QuotationCatalogs() {
       return sortBy === "oldest" ? aT - bT : bT - aT;
     });
     return rows;
-  }, [data.catalogs, search, statusFilter, sortBy, tab, drillCollectionId]);
+  }, [catalogScopeRows, search, statusFilter, modelFilter, sortBy]);
 
   const showCatalogList =
     tab === "catalogs" || (tab === "collection" && Boolean(drillCollectionId));
@@ -495,7 +519,12 @@ export default function QuotationCatalogs() {
 
   useEffect(() => {
     setPage(1);
-  }, [search, statusFilter, sortBy, tab, drillCollectionId]);
+  }, [search, statusFilter, modelFilter, sortBy, tab, drillCollectionId]);
+
+  useEffect(() => {
+    if (modelFilter === "ALL" || modelFilter === "__NONE__") return;
+    if (!modelOptions.includes(modelFilter)) setModelFilter("ALL");
+  }, [modelFilter, modelOptions]);
 
   const openCreateCollection = () => {
     setCollectionName("");
@@ -1215,6 +1244,7 @@ export default function QuotationCatalogs() {
                 onClick={() => {
                   setTab(t.id);
                   setSearch("");
+                  setModelFilter("ALL");
                   if (t.id !== "collection") setDrillCollectionId("");
                 }}
                 className={`rounded-lg px-3.5 py-2 text-sm font-semibold transition ${
@@ -1235,7 +1265,10 @@ export default function QuotationCatalogs() {
               <div className="mb-3 flex flex-wrap items-center gap-2 text-sm text-gray-600">
                 <button
                   type="button"
-                  onClick={() => setDrillCollectionId("")}
+                  onClick={() => {
+                    setDrillCollectionId("");
+                    setModelFilter("ALL");
+                  }}
                   className="font-medium text-[#171717] hover:underline"
                 >
                   ← Collections
@@ -1295,6 +1328,20 @@ export default function QuotationCatalogs() {
                   className={`h-11 w-full rounded-xl border border-gray-200 bg-white pl-10 pr-3 text-sm text-gray-800 placeholder:text-gray-400 focus:outline-hidden focus:ring-3 dark:border-gray-700 dark:bg-gray-900 dark:text-white/90 ${accent.ring}`}
                 />
               </div>
+              <select
+                value={modelFilter}
+                onChange={(e) => setModelFilter(e.target.value)}
+                className={`h-11 min-w-[180px] rounded-xl border border-gray-200 bg-white px-3 text-sm text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 ${accent.ring}`}
+                title="Filter by model"
+              >
+                <option value="ALL">All Models</option>
+                <option value="__NONE__">No model</option>
+                {modelOptions.map((model) => (
+                  <option key={model} value={model}>
+                    {model}
+                  </option>
+                ))}
+              </select>
               <select
                 value={statusFilter}
                 onChange={(e) =>
@@ -1441,7 +1488,10 @@ export default function QuotationCatalogs() {
                         <td className="px-4 py-3.5">
                           <button
                             type="button"
-                            onClick={() => setDrillCollectionId(row.id)}
+                            onClick={() => {
+                              setDrillCollectionId(row.id);
+                              setModelFilter("ALL");
+                            }}
                             className="group min-w-0 text-left"
                           >
                             <p className="text-sm font-semibold text-gray-900 group-hover:underline dark:text-white/90">
@@ -1466,7 +1516,10 @@ export default function QuotationCatalogs() {
                           <div className="flex flex-nowrap items-center gap-1.5">
                             <button
                               type="button"
-                              onClick={() => setDrillCollectionId(row.id)}
+                              onClick={() => {
+                                setDrillCollectionId(row.id);
+                                setModelFilter("ALL");
+                              }}
                               className={`inline-flex h-8 shrink-0 items-center rounded-lg ${accent.bg} px-3 text-xs font-semibold text-white ${accent.bgHover}`}
                             >
                               Open

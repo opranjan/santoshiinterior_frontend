@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { leadsApi, storesApi } from "@/services/crmApi";
 import { ApiError } from "@/lib/api";
 import { useStoreScope } from "@/context/StoreContext";
+import { emitLeadsChanged } from "@/lib/crmEvents";
 
 const leadSourceOptions = [
   "Walk-in",
@@ -182,6 +183,7 @@ export default function LeadForm() {
         description: description || null,
         latestRemark: latestRemark || null,
       });
+      emitLeadsChanged({ reason: "create" });
       setSuccess("Lead created successfully.");
       setTimeout(() => router.push("/sales/leads"), 700);
     } catch (err) {

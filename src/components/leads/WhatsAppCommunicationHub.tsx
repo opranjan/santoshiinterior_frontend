@@ -8,7 +8,9 @@ import {
 } from "@/services/crmApi";
 import { enumToLabel } from "@/lib/mappers";
 import { useAuth } from "@/context/AuthContext";
+import { useStoreScope } from "@/context/StoreContext";
 import { allowedWhatsAppViews, type WhatsAppViewMode } from "@/lib/permissions";
+import { emitLeadsChanged } from "@/lib/crmEvents";
 import LeadCommunicationPanel from "./LeadCommunicationPanel";
 import { InlineLoader, ListSkeleton } from "@/components/ui/loader/CrmLoader";
 
@@ -137,6 +139,7 @@ export default function WhatsAppCommunicationHub({
   fullHeight = false,
 }: HubProps) {
   const { user } = useAuth();
+  const { storeId: scopedStoreId } = useStoreScope();
   const viewModes = useMemo(() => allowedWhatsAppViews(user), [user]);
   const hubTabs = useMemo<ViewMode[]>(
     () => (viewModes.length ? [...viewModes, "archive"] : []),
@@ -312,9 +315,12 @@ export default function WhatsAppCommunicationHub({
     setPromotingId(key);
     setChatError(null);
     try {
+      const storeId =
+        scopedStoreId || user?.storeId || user?.store?.id || null;
       const result = await leadsApi.addToLeads({
         contactId: item.contactId || undefined,
         leadId: item.id,
+        storeId,
       });
       const lead = result.lead;
       setPendingPromote(null);
@@ -336,6 +342,10 @@ export default function WhatsAppCommunicationHub({
           status: lead.status,
         });
       }
+      emitLeadsChanged({
+        reason: "campaign-add",
+        leadId: lead?.id || item.id,
+      });
       onRefresh?.();
       void loadInbox(true);
     } catch (err) {

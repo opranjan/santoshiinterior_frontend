@@ -25,6 +25,8 @@ function vendorChatWsUrl(token: string) {
   return `${proto}://${host}/ws/vendor-chat?token=${encodeURIComponent(token)}`;
 }
 
+
+
 type Options = {
   enabled?: boolean;
   /** CRM staff: currently open vendor thread. Vendors omit this. */
@@ -32,6 +34,8 @@ type Options = {
   onMessage: (message: VendorChatMessageDto) => void;
   onTyping?: (event: VendorChatTypingEvent) => void;
 };
+
+
 
 export function useVendorChatSocket({
   enabled = true,
