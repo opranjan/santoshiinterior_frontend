@@ -497,10 +497,9 @@ export type NavPermissionGroup = {
   subItems?: NavPermissionItem[];
 };
 
+/** Ops nav only — do not include finance.* or Accounting unlocks Procurement/Vendors. */
 const OPERATIONS_PERMISSIONS = [
   "purchaseorders.manage",
-  "finance.full",
-  "finance.manage",
   "site.manage",
   "procurement.manage",
   "vendors.manage",
