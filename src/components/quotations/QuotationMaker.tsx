@@ -11,6 +11,7 @@ import { designAssetUrl } from "@/lib/designAssets";
 import type { Quotation } from "./QuotationsTable";
 import MakerSettingsModal, {
   defaultMakerSettings,
+  gstAmountFromTotal,
   type MakerSettings,
 } from "./MakerSettingsModal";
 import MakerLayoutCanvas, {
@@ -307,6 +308,8 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         margin: Number(cfg.defaultMargin || 0),
         tax: String(cfg.defaultTax || "").trim() || "GST 18%",
         useItemTax: Boolean(cfg.useItemTax),
+        taxInclusive:
+          cfg.taxInclusive === undefined ? true : Boolean(cfg.taxInclusive),
         hideTax: Boolean(cfg.hideTax),
         summaryType: cfg.summaryType === "custom" ? "custom" : "default",
         charges: Array.isArray(cfg.defaultCharges)
@@ -609,6 +612,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
 
     const subTotal = running - discountsAmt;
     const taxSetting = String(settings.tax || "").trim() || "GST 18%";
+    const taxInclusive = settings.taxInclusive !== false;
     let taxPct = 0;
     let taxAmt = 0;
     let taxLabel = taxSetting;
@@ -617,18 +621,23 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
         taxAmt = items.reduce((sum, item) => {
           const match = String(item.tax || "").match(/(\d+)/);
           const pct = match ? Number(match[1]) : 0;
-          return sum + (itemBase(item) * pct) / 100;
+          return sum + gstAmountFromTotal(itemBase(item), pct, taxInclusive);
         }, 0);
-        taxLabel = "Item tax";
+        taxLabel = taxInclusive ? "Item tax (incl.)" : "Item tax";
         taxPct = subTotal > 0 ? Math.round((taxAmt / subTotal) * 1000) / 10 : 0;
       } else {
         const taxMatch = taxSetting.match(/(\d+)/);
         taxPct = taxMatch ? Number(taxMatch[1]) : 0;
-        taxAmt = (subTotal * taxPct) / 100;
-        taxLabel = taxSetting;
+        taxAmt = gstAmountFromTotal(subTotal, taxPct, taxInclusive);
+        taxLabel = taxInclusive ? `${taxSetting} (incl.)` : taxSetting;
       }
     }
-    const finalPrice = Math.max(0, subTotal + taxAmt);
+    // Inclusive: prices already contain GST → payable = subTotal.
+    // Exclusive: add GST on top → payable = subTotal + tax.
+    const finalPrice = Math.max(
+      0,
+      taxInclusive || settings.hideTax ? subTotal : subTotal + taxAmt
+    );
 
     return {
       basePrice,
@@ -640,6 +649,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
       taxAmt,
       taxPct,
       taxLabel,
+      taxInclusive,
       finalPrice,
     };
   }, [items, settings]);
@@ -1645,6 +1655,21 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                     )}
                   </select>
                 </div>
+                <label className="flex items-center justify-between gap-2 text-sm text-gray-600">
+                  <span>GST included in price</span>
+                  <input
+                    type="checkbox"
+                    checked={settings.taxInclusive !== false}
+                    onChange={(e) =>
+                      setSettings((prev) => ({
+                        ...prev,
+                        taxInclusive: e.target.checked,
+                      }))
+                    }
+                    className="h-4 w-4 rounded border-gray-300 accent-[#E85D75]"
+                    title="When checked, item prices already include GST (not added again)"
+                  />
+                </label>
                 <div className="flex items-center justify-between gap-2 text-sm">
                   <span className="text-gray-600">
                     {analysis.taxLabel || "Tax amount"}
@@ -2000,6 +2025,7 @@ export default function QuotationMaker({ quotationId }: { quotationId: string })
                 taxAmount={analysis.taxAmt}
                 taxPercent={analysis.taxPct}
                 taxLabel={analysis.taxLabel}
+                taxInclusive={analysis.taxInclusive}
                 blocks={layoutBlocks}
                 freeImages={freeImages}
                 onBlocksChange={setLayoutBlocks}

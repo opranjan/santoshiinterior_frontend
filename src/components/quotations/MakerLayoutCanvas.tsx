@@ -976,6 +976,8 @@ type Props = {
   taxAmount?: number;
   taxLabel?: string;
   taxPercent?: number;
+  /** When true, item prices already include GST. */
+  taxInclusive?: boolean;
   blocks: FlowBlock[];
   freeImages: FreeImageBlock[];
   onBlocksChange: React.Dispatch<React.SetStateAction<FlowBlock[]>>;
@@ -990,6 +992,7 @@ export default function MakerLayoutCanvas({
   taxAmount = 0,
   taxLabel = "Tax",
   taxPercent = 0,
+  taxInclusive = true,
   blocks,
   freeImages,
   onBlocksChange,
@@ -1385,8 +1388,13 @@ export default function MakerLayoutCanvas({
                         const lineTotal = item.qty * item.unitPrice;
                         const lineGst =
                           taxPercent > 0
-                            ? (lineTotal * taxPercent) / 100
+                            ? taxInclusive
+                              ? (lineTotal * taxPercent) / (100 + taxPercent)
+                              : (lineTotal * taxPercent) / 100
                             : 0;
+                        const linePrice = taxInclusive
+                          ? lineTotal
+                          : lineTotal + lineGst;
                         return (
                           <tr
                             key={item.id}
@@ -1505,7 +1513,7 @@ export default function MakerLayoutCanvas({
                                 : "—"}
                             </td>
                             <td className="border border-neutral-300 px-3 py-2.5 text-right align-middle font-semibold">
-                              ₹ {Math.round(lineTotal).toLocaleString("en-IN")}
+                              ₹ {Math.round(linePrice).toLocaleString("en-IN")}
                             </td>
                           </tr>
                         );

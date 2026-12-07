@@ -23,6 +23,8 @@ export type MakerSettings = {
   margin: number;
   tax: string;
   useItemTax: boolean;
+  /** When true, item prices already include GST — extract tax, do not add on top. */
+  taxInclusive: boolean;
   hideTax: boolean;
   summaryType: "default" | "custom";
   charges: MakerChargeRow[];
@@ -33,11 +35,25 @@ export const defaultMakerSettings: MakerSettings = {
   margin: 0,
   tax: "",
   useItemTax: false,
+  taxInclusive: true,
   hideTax: false,
   summaryType: "default",
   charges: [],
   discounts: [],
 };
+
+/** GST amount from a (possibly inclusive) taxable total. */
+export function gstAmountFromTotal(
+  taxable: number,
+  taxPct: number,
+  inclusive: boolean
+) {
+  const base = Math.max(0, Number(taxable) || 0);
+  const pct = Math.max(0, Number(taxPct) || 0);
+  if (!base || !pct) return 0;
+  if (inclusive) return (base * pct) / (100 + pct);
+  return (base * pct) / 100;
+}
 
 const TAX_OPTIONS = ["GST 0%", "GST 5%", "GST 12%", "GST 18%", "GST 28%"];
 
@@ -221,6 +237,21 @@ export default function MakerSettingsModal({
               <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
                 <input
                   type="checkbox"
+                  checked={draft.taxInclusive}
+                  onChange={(e) =>
+                    setDraft((p) => ({
+                      ...p,
+                      taxInclusive: e.target.checked,
+                      hideTax: e.target.checked ? false : p.hideTax,
+                    }))
+                  }
+                  className="h-4 w-4 rounded border-gray-300 accent-[#E85D75]"
+                />
+                GST included in prices (do not add on top)
+              </label>
+              <label className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300">
+                <input
+                  type="checkbox"
                   checked={draft.useItemTax}
                   onChange={(e) =>
                     setDraft((p) => ({ ...p, useItemTax: e.target.checked }))
@@ -238,7 +269,7 @@ export default function MakerSettingsModal({
                   }
                   className="h-4 w-4 rounded border-gray-300 accent-[#E85D75]"
                 />
-                Hide &amp; Include Tax in Item Price
+                Hide tax line on quotation
               </label>
             </div>
           </div>
