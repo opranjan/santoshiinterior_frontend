@@ -725,9 +725,10 @@ function TablePage({
                 <textarea
                   value={row.model}
                   onChange={(e) => onRow(row.id, { model: e.target.value })}
-                  rows={2}
+                  rows={3}
                   className={`${area} text-center font-extrabold`}
                   placeholder="Model / series"
+                  title={row.model || "Model / series"}
                 />
               </td>
               <td className="col-area text-center font-bold align-middle">
@@ -2053,7 +2054,19 @@ export default function CatalogPdfEditor() {
         .variant-blue .catalog-table td { background: #fff; }
         .col-sr { width: 48px; }
         .col-rate { width: 100px; }
-        .col-model { width: 80px; }
+        .col-model {
+          width: 132px;
+          min-width: 124px;
+        }
+        .col-model textarea {
+          width: 100%;
+          min-height: 3.4em;
+          white-space: pre-wrap;
+          overflow-wrap: break-word;
+          word-break: keep-all;
+          line-height: 1.25;
+          resize: vertical;
+        }
         .col-area { width: 88px; }
         .col-pics { width: 34%; }
         .pic-grid img,

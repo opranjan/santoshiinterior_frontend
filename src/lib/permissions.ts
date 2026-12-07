@@ -168,6 +168,10 @@ export const canAccessWhatsAppView = (
   if (isDesignTeamUser(user)) {
     return viewMode === "lead" || viewMode === "project";
   }
+  // Store Manager: WhatsApp → Leads + Projects only (no Campaign)
+  if (isStoreManagerUser(user)) {
+    return viewMode === "lead" || viewMode === "project";
+  }
   // Procurement panel: WhatsApp → Projects + Vendor only
   if (isProcurementPanelUser(user)) {
     return viewMode === "project" || viewMode === "vendor";
@@ -208,6 +212,7 @@ export const allowedWhatsAppViews = (
     return ["lead"];
   }
   if (isDesignTeamUser(user)) return ["lead", "project"];
+  if (isStoreManagerUser(user)) return ["lead", "project"];
   if (isProcurementPanelUser(user)) return ["project", "vendor"];
   return (["lead", "project", "campaign", "vendor"] as WhatsAppViewMode[]).filter(
     (mode) => canAccessWhatsAppView(user, mode)
@@ -1017,6 +1022,13 @@ export const isDesignTeamUser = (user: AuthUser | null | undefined) => {
   if (user.role === "SUPER_ADMIN" || user.role === "ADMIN") return false;
   if (user.accessRole?.key === "DESIGN_TEAM") return true;
   return /^design\s*team$/i.test(String(user.accessRole?.label || ""));
+};
+
+export const isStoreManagerUser = (user: AuthUser | null | undefined) => {
+  if (!user) return false;
+  if (user.role === "SUPER_ADMIN" || user.role === "ADMIN") return false;
+  if (user.accessRole?.key === "STORE_MANAGER") return true;
+  return /^store\s*manager$/i.test(String(user.accessRole?.label || ""));
 };
 
 export const isProcurementPanelUser = (user: AuthUser | null | undefined) => {

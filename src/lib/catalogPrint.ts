@@ -237,7 +237,16 @@ const PRINT_STYLES = `
   .variant-blue .catalog-table td { background: #fff !important; }
   .col-sr { width: 10mm; text-align: center; font-weight: 800; }
   .col-rate { width: 26mm; text-align: center; font-weight: 700; }
-  .col-model { width: 18mm; text-align: center; font-weight: 800; }
+  .col-model {
+    width: 28mm;
+    min-width: 26mm;
+    text-align: center;
+    font-weight: 800;
+    white-space: pre-wrap;
+    overflow-wrap: break-word;
+    word-break: normal;
+    line-height: 1.25;
+  }
   .col-area { width: 22mm; text-align: center; font-weight: 700; }
   .col-pics { width: 34%; }
   .catalog-desc-cell {
