@@ -586,6 +586,9 @@ export default function LeadsTable() {
     (isSuperAdmin ||
       hasAnyPermission(user, ["leads.manage", "sales.full", "sales.manage"]));
   const [storeFilterName, setStoreFilterName] = useState("");
+  /** All leads vs unassigned-store pool (admins when viewing All Stores). */
+  const [storeListMode, setStoreListMode] = useState<"all" | "without">("all");
+  const [withoutStoreTotal, setWithoutStoreTotal] = useState(0);
   const [leads, setLeads] = useState<Lead[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -805,15 +808,42 @@ export default function LeadsTable() {
     }
   }, []);
 
+  const showWithoutStoreTab = canSelectStore && !storeFilterId;
+
   const fetchLeads = useCallback(async () => {
+    const withoutStore = showWithoutStoreTab && storeListMode === "without";
     const data = await leadsApi.list({
-      limit: 100,
-      ...(storeFilterId ? { storeId: storeFilterId } : {}),
+      limit: 500,
+      ...(withoutStore
+        ? { withoutStore: 1, storeId: "none" }
+        : storeFilterId
+          ? { storeId: storeFilterId }
+          : {}),
     });
     setLeads(
       data.items.map(mapLeadDto).filter((lead) => !lead.convertedProjectId)
     );
-  }, [storeFilterId]);
+    if (withoutStore) {
+      setWithoutStoreTotal(data.meta?.total ?? data.items.length);
+    }
+  }, [storeFilterId, storeListMode, showWithoutStoreTab]);
+
+  const fetchWithoutStoreCount = useCallback(async () => {
+    if (!showWithoutStoreTab) {
+      setWithoutStoreTotal(0);
+      return;
+    }
+    try {
+      const data = await leadsApi.list({
+        limit: 1,
+        withoutStore: 1,
+        storeId: "none",
+      });
+      setWithoutStoreTotal(data.meta?.total ?? 0);
+    } catch {
+      /* keep prior count */
+    }
+  }, [showWithoutStoreTab]);
 
   const refreshAll = useCallback(
     async (opts?: { silent?: boolean; withAssignees?: boolean }) => {
@@ -825,6 +855,7 @@ export default function LeadsTable() {
         setError("");
         await Promise.all([
           fetchLeads(),
+          fetchWithoutStoreCount(),
           opts?.withAssignees === false
             ? Promise.resolve()
             : fetchAssignees(),
@@ -836,7 +867,7 @@ export default function LeadsTable() {
         if (!silent) setRefreshing(false);
       }
     },
-    [fetchAssignees, fetchLeads]
+    [fetchAssignees, fetchLeads, fetchWithoutStoreCount]
   );
 
   useEffect(() => {
@@ -844,6 +875,7 @@ export default function LeadsTable() {
       setStoreFilterName("");
       return;
     }
+    setStoreListMode("all");
     (async () => {
       try {
         const store = await storesApi.get(storeFilterId);
@@ -857,6 +889,18 @@ export default function LeadsTable() {
   useEffect(() => {
     void fetchAssignees();
   }, [fetchAssignees]);
+
+  useEffect(() => {
+    void fetchWithoutStoreCount();
+  }, [fetchWithoutStoreCount]);
+
+  useEffect(() => {
+    if (storeListMode === "without") {
+      setVisibleColumns((prev) =>
+        prev.Store ? prev : { ...prev, Store: true }
+      );
+    }
+  }, [storeListMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1311,9 +1355,19 @@ export default function LeadsTable() {
     storeId: string | null;
     storeName: string;
   }) => {
-    if (storeFilterId && result.storeId && result.storeId !== storeFilterId) {
+    const leftCurrentStoreView =
+      Boolean(storeFilterId) &&
+      Boolean(result.storeId) &&
+      result.storeId !== storeFilterId;
+    const leftWithoutStoreView =
+      storeListMode === "without" && Boolean(result.storeId);
+
+    if (leftCurrentStoreView || leftWithoutStoreView) {
       setLeads((prev) => prev.filter((lead) => lead.id !== result.id));
       setSelected((prev) => prev.filter((id) => id !== result.id));
+      if (leftWithoutStoreView) {
+        setWithoutStoreTotal((n) => Math.max(0, n - 1));
+      }
     } else {
       setLeads((prev) =>
         prev.map((lead) =>
@@ -1322,6 +1376,9 @@ export default function LeadsTable() {
             : lead
         )
       );
+      if (storeListMode === "all" && !result.storeId) {
+        setWithoutStoreTotal((n) => n + 1);
+      }
     }
     setTransferTarget(null);
     emitLeadsChanged({ reason: "store-transfer", leadId: result.id });
@@ -1630,6 +1687,25 @@ export default function LeadsTable() {
         </div>
       ) : null}
 
+      {showWithoutStoreTab && storeListMode === "without" ? (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm dark:border-amber-900/50 dark:bg-amber-950/30">
+          <span className="text-amber-900 dark:text-amber-100">
+            Showing leads with no store assigned
+            {withoutStoreTotal
+              ? ` (${withoutStoreTotal})`
+              : ""}
+            . Use Store Transfer to assign a store.
+          </span>
+          <button
+            type="button"
+            onClick={() => setStoreListMode("all")}
+            className="font-medium text-amber-800 underline hover:no-underline dark:text-amber-200"
+          >
+            Back to all leads
+          </button>
+        </div>
+      ) : null}
+
       <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#8a7b68]">
@@ -1643,6 +1719,33 @@ export default function LeadsTable() {
                 ? "Refreshing pipeline…"
                 : `${filteredLeads.length} lead${filteredLeads.length === 1 ? "" : "s"} · ${leadsValueLabel}`}
           </p>
+          {showWithoutStoreTab ? (
+            <div className="mt-3 inline-flex rounded-xl bg-[#f4efe6] p-1 dark:bg-[#1c1914]">
+              <button
+                type="button"
+                onClick={() => setStoreListMode("all")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  storeListMode === "all"
+                    ? "bg-[#c4a574] text-[#1c1610] shadow-sm"
+                    : "text-[#8a7b68] hover:text-[#1c1610]"
+                }`}
+              >
+                All leads
+              </button>
+              <button
+                type="button"
+                onClick={() => setStoreListMode("without")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
+                  storeListMode === "without"
+                    ? "bg-[#c4a574] text-[#1c1610] shadow-sm"
+                    : "text-[#8a7b68] hover:text-[#1c1610]"
+                }`}
+              >
+                Without store
+                {withoutStoreTotal > 0 ? ` (${withoutStoreTotal})` : ""}
+              </button>
+            </div>
+          ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <button
