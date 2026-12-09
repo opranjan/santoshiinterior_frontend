@@ -1,12 +1,18 @@
 ﻿"use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { vendorsApi, type VendorDto } from "@/services/crmApi";
 import VendorFilterMenu from "./VendorFilterMenu";
+import VendorWorkingModelModal from "./VendorWorkingModelModal";
 import { TableSkeleton } from "@/components/ui/loader/CrmLoader";
+import { toastSuccess } from "@/components/ui/toast/ToastHost";
 import { VENDOR_WORKING_MODELS } from "./vendorOptions";
+
+const ROW_MENU_WIDTH = 176;
+const ROW_MENU_HEIGHT = 168;
 
 type WorkingModelTab = "all" | "unassigned" | (typeof VENDOR_WORKING_MODELS)[number];
 
@@ -69,7 +75,36 @@ export default function VendorsTable() {
     created: [],
   });
   const [menuId, setMenuId] = useState<string | null>(null);
+  const [menuStyle, setMenuStyle] = useState<{ top: number; left: number }>({
+    top: 0,
+    left: 0,
+  });
+  const [modelTarget, setModelTarget] = useState<VendorDto | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
+  const menuButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  const placeRowMenu = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+    const rect = button.getBoundingClientRect();
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const openUp =
+      spaceBelow < ROW_MENU_HEIGHT + 8 && rect.top > ROW_MENU_HEIGHT + 8;
+    const top = openUp ? rect.top - ROW_MENU_HEIGHT - 4 : rect.bottom + 4;
+    const left = Math.min(
+      Math.max(8, rect.right - ROW_MENU_WIDTH),
+      window.innerWidth - ROW_MENU_WIDTH - 8
+    );
+    setMenuStyle({ top, left });
+  }, []);
+
+  const openRowMenu = (rowId: string, button: HTMLButtonElement) => {
+    if (menuId === rowId) {
+      setMenuId(null);
+      return;
+    }
+    placeRowMenu(button);
+    setMenuId(rowId);
+  };
 
   const workingModelQuery = useMemo(() => {
     if (workingModelTab === "all") return undefined;
@@ -144,12 +179,31 @@ export default function VendorsTable() {
   }, [total]);
 
   useEffect(() => {
+    if (!menuId) return;
     const onClick = (event: MouseEvent) => {
-      if (!menuRef.current?.contains(event.target as Node)) setMenuId(null);
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target)) return;
+      const button = menuButtonRefs.current[menuId];
+      if (button?.contains(target)) return;
+      setMenuId(null);
+    };
+    const onReposition = () => {
+      placeRowMenu(menuButtonRefs.current[menuId] || null);
     };
     document.addEventListener("mousedown", onClick);
-    return () => document.removeEventListener("mousedown", onClick);
-  }, []);
+    window.addEventListener("resize", onReposition);
+    window.addEventListener("scroll", onReposition, true);
+    return () => {
+      document.removeEventListener("mousedown", onClick);
+      window.removeEventListener("resize", onReposition);
+      window.removeEventListener("scroll", onReposition, true);
+    };
+  }, [menuId, placeRowMenu]);
+
+  const menuRow = useMemo(
+    () => (menuId ? items.find((row) => row.id === menuId) || null : null),
+    [items, menuId]
+  );
 
   const totalPages = Math.max(1, Math.ceil(total / limit));
   const from = total === 0 ? 0 : (page - 1) * limit + 1;
@@ -180,6 +234,42 @@ export default function VendorsTable() {
     router.push(`/operations/vendors/${row.id}/basic`);
   };
 
+  const refreshFilterCounts = async () => {
+    try {
+      const next = await vendorsApi.filters();
+      setFilterOptions(next);
+    } catch {
+      /* keep prior counts */
+    }
+  };
+
+  const matchesActiveTab = (model: string | null | undefined) => {
+    if (workingModelTab === "all") return true;
+    if (workingModelTab === "unassigned") return !String(model || "").trim();
+    return String(model || "").trim() === workingModelTab;
+  };
+
+  const handleWorkingModelSuccess = (result: {
+    id: string;
+    workingModel: string;
+  }) => {
+    if (!matchesActiveTab(result.workingModel)) {
+      setItems((prev) => prev.filter((item) => item.id !== result.id));
+      setTotal((prev) => Math.max(0, prev - 1));
+    } else {
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === result.id
+            ? { ...item, workingModel: result.workingModel }
+            : item
+        )
+      );
+    }
+    setMenuId(null);
+    toastSuccess(`Working model set to ${result.workingModel}`);
+    void refreshFilterCounts();
+  };
+
   const remove = async (row: VendorDto) => {
     if (!window.confirm(`Delete ${row.name}?`)) return;
     try {
@@ -187,6 +277,7 @@ export default function VendorsTable() {
       setItems((prev) => prev.filter((item) => item.id !== row.id));
       setTotal((prev) => Math.max(0, prev - 1));
       setMenuId(null);
+      void refreshFilterCounts();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete vendor");
     }
@@ -418,8 +509,23 @@ export default function VendorsTable() {
                         {row.category || "—"}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3.5 text-[#6f6254] dark:text-[#b5aa9c]">
-                      {row.workingModel || "—"}
+                    <td className="min-w-[200px] px-4 py-3.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMenuId(null);
+                          setModelTarget(row);
+                        }}
+                        className="inline-flex max-w-[240px] items-center gap-1.5 rounded-lg border border-transparent px-2 py-1.5 text-left text-sm text-[#6f6254] hover:border-[#eadfcf] hover:bg-white dark:text-[#b5aa9c] dark:hover:border-[#3a342c] dark:hover:bg-[#1c1914]"
+                        title="Change working model"
+                      >
+                        <span className="truncate">
+                          {row.workingModel || "Set working model"}
+                        </span>
+                        <span className="shrink-0 text-[#b3a594]" aria-hidden>
+                          ▾
+                        </span>
+                      </button>
                     </td>
                     <td className="px-4 py-3.5">
                       <span
@@ -428,43 +534,19 @@ export default function VendorsTable() {
                         {row.status || "Created"}
                       </span>
                     </td>
-                    <td className="relative px-4 py-3.5 text-right">
+                    <td className="px-4 py-3.5 text-right">
                       <button
+                        ref={(el) => {
+                          menuButtonRefs.current[row.id] = el;
+                        }}
                         type="button"
-                        onClick={() => setMenuId(menuId === row.id ? null : row.id)}
+                        onClick={(e) => openRowMenu(row.id, e.currentTarget)}
                         className="inline-flex h-9 w-9 items-center justify-center rounded-xl text-[#8a7b68] hover:bg-[#f6efe4] hover:text-[#1c1610] dark:hover:bg-white/10 dark:hover:text-[#f4efe6]"
                         aria-label="Vendor actions"
+                        aria-expanded={menuId === row.id}
                       >
                         ⋮
                       </button>
-                      {menuId === row.id ? (
-                        <div
-                          ref={menuRef}
-                          className="absolute right-4 z-30 mt-1 w-36 overflow-hidden rounded-xl border border-[#eadfcf] bg-white py-1 shadow-xl dark:border-[#3a342c] dark:bg-[#161411]"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => openVendor(row)}
-                            className="block w-full px-3 py-2 text-left text-sm text-[#1c1610] hover:bg-[#fbf8f3] dark:text-[#f4efe6] dark:hover:bg-white/5"
-                          >
-                            Open
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openEdit(row)}
-                            className="block w-full px-3 py-2 text-left text-sm text-[#1c1610] hover:bg-[#fbf8f3] dark:text-[#f4efe6] dark:hover:bg-white/5"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => void remove(row)}
-                            className="block w-full px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      ) : null}
                     </td>
                   </tr>
                 ))
@@ -532,6 +614,61 @@ export default function VendorsTable() {
           </div>
         </div>
       </div>
+
+      {menuRow && typeof document !== "undefined"
+        ? createPortal(
+            <div
+              ref={menuRef}
+              className="fixed z-[300] w-44 overflow-hidden rounded-xl border border-[#eadfcf] bg-white py-1 shadow-xl dark:border-[#3a342c] dark:bg-[#161411]"
+              style={{ top: menuStyle.top, left: menuStyle.left }}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuId(null);
+                  openVendor(menuRow);
+                }}
+                className="block w-full px-3 py-2 text-left text-sm text-[#1c1610] hover:bg-[#fbf8f3] dark:text-[#f4efe6] dark:hover:bg-white/5"
+              >
+                Open
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuId(null);
+                  openEdit(menuRow);
+                }}
+                className="block w-full px-3 py-2 text-left text-sm text-[#1c1610] hover:bg-[#fbf8f3] dark:text-[#f4efe6] dark:hover:bg-white/5"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuId(null);
+                  setModelTarget(menuRow);
+                }}
+                className="block w-full px-3 py-2 text-left text-sm text-[#1c1610] hover:bg-[#fbf8f3] dark:text-[#f4efe6] dark:hover:bg-white/5"
+              >
+                Change working model
+              </button>
+              <button
+                type="button"
+                onClick={() => void remove(menuRow)}
+                className="block w-full px-3 py-2 text-left text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-500/10"
+              >
+                Delete
+              </button>
+            </div>,
+            document.body
+          )
+        : null}
+
+      <VendorWorkingModelModal
+        vendor={modelTarget}
+        onClose={() => setModelTarget(null)}
+        onSuccess={handleWorkingModelSuccess}
+      />
     </div>
   );
 }
