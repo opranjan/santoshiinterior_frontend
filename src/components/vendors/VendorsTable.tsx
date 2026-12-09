@@ -1,11 +1,14 @@
 ﻿"use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { vendorsApi, type VendorDto } from "@/services/crmApi";
 import VendorFilterMenu from "./VendorFilterMenu";
 import { TableSkeleton } from "@/components/ui/loader/CrmLoader";
+import { VENDOR_WORKING_MODELS } from "./vendorOptions";
+
+type WorkingModelTab = "all" | "unassigned" | (typeof VENDOR_WORKING_MODELS)[number];
 
 function statusClass(status: string) {
   if (status === "Verified" || status === "Onboarded") {
@@ -40,7 +43,7 @@ export default function VendorsTable() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [category, setCategory] = useState<string[]>([]);
-  const [workingModel, setWorkingModel] = useState<string[]>([]);
+  const [workingModelTab, setWorkingModelTab] = useState<WorkingModelTab>("all");
   const [created, setCreated] = useState<string[]>([]);
   const [country, setCountry] = useState<string[]>([]);
   const [state, setState] = useState<string[]>([]);
@@ -48,6 +51,11 @@ export default function VendorsTable() {
   const [filterOptions, setFilterOptions] = useState<{
     category: string[];
     workingModel: string[];
+    workingModelCounts?: {
+      total: number;
+      byModel: Record<string, number>;
+      unassigned: number;
+    };
     country: string[];
     state: string[];
     city: string[];
@@ -63,6 +71,37 @@ export default function VendorsTable() {
   const [menuId, setMenuId] = useState<string | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
+  const workingModelQuery = useMemo(() => {
+    if (workingModelTab === "all") return undefined;
+    if (workingModelTab === "unassigned") return "none";
+    return workingModelTab;
+  }, [workingModelTab]);
+
+  const workingModelTabs = useMemo(() => {
+    const counts = filterOptions.workingModelCounts;
+    const extras = (filterOptions.workingModel || []).filter(
+      (model) => !(VENDOR_WORKING_MODELS as readonly string[]).includes(model)
+    );
+    const models = [...VENDOR_WORKING_MODELS, ...extras];
+    return [
+      {
+        id: "all" as const,
+        label: "All",
+        count: counts?.total,
+      },
+      ...models.map((model) => ({
+        id: model as WorkingModelTab,
+        label: model,
+        count: counts?.byModel?.[model],
+      })),
+      {
+        id: "unassigned" as const,
+        label: "Unassigned",
+        count: counts?.unassigned,
+      },
+    ];
+  }, [filterOptions.workingModel, filterOptions.workingModelCounts]);
+
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => clearTimeout(timer);
@@ -70,7 +109,7 @@ export default function VendorsTable() {
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, category, workingModel, created, country, state, city]);
+  }, [debouncedSearch, category, workingModelTab, created, country, state, city]);
 
   const load = async () => {
     try {
@@ -81,7 +120,7 @@ export default function VendorsTable() {
         limit,
         search: debouncedSearch || undefined,
         category: category.length ? JSON.stringify(category) : undefined,
-        workingModel: workingModel.length ? workingModel.join(",") : undefined,
+        workingModel: workingModelQuery,
         created: created.length ? created.join(",") : undefined,
         country: country.length ? country.join(",") : undefined,
         state: state.length ? state.join(",") : undefined,
@@ -98,7 +137,7 @@ export default function VendorsTable() {
 
   useEffect(() => {
     void load();
-  }, [page, limit, debouncedSearch, category, workingModel, created, country, state, city]);
+  }, [page, limit, debouncedSearch, category, workingModelQuery, created, country, state, city]);
 
   useEffect(() => {
     void vendorsApi.filters().then(setFilterOptions).catch(() => undefined);
@@ -117,17 +156,12 @@ export default function VendorsTable() {
   const to = Math.min(page * limit, total);
 
   const activeFilterCount =
-    category.length +
-    workingModel.length +
-    created.length +
-    country.length +
-    state.length +
-    city.length;
+    category.length + created.length + country.length + state.length + city.length;
 
   const resetFilters = () => {
     setSearch("");
     setCategory([]);
-    setWorkingModel([]);
+    setWorkingModelTab("all");
     setCreated([]);
     setCountry([]);
     setState([]);
@@ -209,6 +243,39 @@ export default function VendorsTable() {
         </div>
       ) : null}
 
+      <div className="overflow-x-auto rounded-2xl border border-[#eadfcf] bg-[#fbf8f3] p-1 dark:border-[#3a342c] dark:bg-[#161411]">
+        <div className="inline-flex min-w-full gap-1">
+          {workingModelTabs.map((tab) => {
+            const active = workingModelTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setWorkingModelTab(tab.id)}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2.5 text-sm font-semibold transition ${
+                  active
+                    ? "bg-[#c4a574] text-[#1c1610] shadow-sm"
+                    : "text-[#8a7b68] hover:bg-white hover:text-[#1c1610] dark:hover:bg-[#1c1914] dark:hover:text-[#f4efe6]"
+                }`}
+              >
+                <span>{tab.label}</span>
+                {typeof tab.count === "number" ? (
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold ${
+                      active
+                        ? "bg-[#1c1610]/15 text-[#1c1610]"
+                        : "bg-[#eadfcf] text-[#6f6254] dark:bg-[#3a342c] dark:text-[#b5aa9c]"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#eadfcf] bg-[#fbf8f3] px-3 py-3 dark:border-[#3a342c] dark:bg-[#161411]">
         <span className="mr-1 inline-flex h-10 w-10 items-center justify-center rounded-full bg-white text-[#9a7748] dark:bg-[#1c1914]">
           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -220,12 +287,6 @@ export default function VendorsTable() {
           selected={category}
           onChange={setCategory}
           options={filterOptions.category.map((item) => ({ value: item, label: item }))}
-        />
-        <VendorFilterMenu
-          label="Working Model"
-          selected={workingModel}
-          onChange={setWorkingModel}
-          options={filterOptions.workingModel.map((item) => ({ value: item, label: item }))}
         />
         <VendorFilterMenu
           label="Created"
@@ -260,13 +321,16 @@ export default function VendorsTable() {
           onChange={setCity}
           options={filterOptions.city.map((item) => ({ value: item, label: item }))}
         />
-        {activeFilterCount > 0 ? (
+        {activeFilterCount > 0 || workingModelTab !== "all" ? (
           <button
             type="button"
             onClick={resetFilters}
             className="inline-flex h-10 items-center gap-1 rounded-full px-3 text-sm font-medium text-[#9a7748] hover:bg-white dark:hover:bg-white/10"
           >
-            Reset · {activeFilterCount}
+            Reset
+            {activeFilterCount > 0 || workingModelTab !== "all"
+              ? ` · ${activeFilterCount + (workingModelTab !== "all" ? 1 : 0)}`
+              : ""}
           </button>
         ) : (
           <span className="text-xs text-[#8a7b68]">Filter by records already in the directory</span>
@@ -295,15 +359,31 @@ export default function VendorsTable() {
               ) : items.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="px-4 py-14 text-center">
-                    <p className="font-serif text-xl text-[#1c1610] dark:text-[#f4efe6]">No vendors yet</p>
-                    <p className="mt-1 text-sm text-[#8a7b68]">Add a vendor to start procurement and payouts.</p>
-                    <button
-                      type="button"
-                      onClick={openAdd}
-                      className="mt-4 h-10 rounded-xl bg-[#1c1610] px-4 text-sm font-semibold text-[#e8d5b5]"
-                    >
-                      + New vendor
-                    </button>
+                    <p className="font-serif text-xl text-[#1c1610] dark:text-[#f4efe6]">
+                      {workingModelTab === "all" ? "No vendors yet" : "No vendors in this working model"}
+                    </p>
+                    <p className="mt-1 text-sm text-[#8a7b68]">
+                      {workingModelTab === "all"
+                        ? "Add a vendor to start procurement and payouts."
+                        : "Switch tabs or add a vendor with this working model."}
+                    </p>
+                    {workingModelTab === "all" ? (
+                      <button
+                        type="button"
+                        onClick={openAdd}
+                        className="mt-4 h-10 rounded-xl bg-[#1c1610] px-4 text-sm font-semibold text-[#e8d5b5]"
+                      >
+                        + New vendor
+                      </button>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setWorkingModelTab("all")}
+                        className="mt-4 h-10 rounded-xl border border-[#eadfcf] bg-white px-4 text-sm font-semibold text-[#1c1610] dark:border-[#3a342c] dark:bg-[#1c1914] dark:text-[#f4efe6]"
+                      >
+                        View all vendors
+                      </button>
+                    )}
                   </td>
                 </tr>
               ) : (

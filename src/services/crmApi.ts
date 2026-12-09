@@ -1859,6 +1859,11 @@ export const vendorsApi = {
     api.get<{
       category: string[];
       workingModel: string[];
+      workingModelCounts?: {
+        total: number;
+        byModel: Record<string, number>;
+        unassigned: number;
+      };
       country: string[];
       state: string[];
       city: string[];
