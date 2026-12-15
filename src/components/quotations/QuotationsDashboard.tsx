@@ -132,6 +132,7 @@ export default function QuotationsDashboard() {
     "accepted"
   );
   const [createOpen, setCreateOpen] = useState(false);
+  const [createProjectId, setCreateProjectId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -154,6 +155,7 @@ export default function QuotationsDashboard() {
 
   useEffect(() => {
     if (searchParams.get("create") === "1") {
+      setCreateProjectId(searchParams.get("projectId"));
       setCreateOpen(true);
       router.replace("/quotations", { scroll: false });
     }
@@ -749,7 +751,11 @@ export default function QuotationsDashboard() {
 
       <CreateQuotationModal
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
+        initialProjectId={createProjectId}
+        onClose={() => {
+          setCreateOpen(false);
+          setCreateProjectId(null);
+        }}
         onCreated={(id) => {
           setCreateOpen(false);
           void load();

@@ -9,7 +9,11 @@ import {
 import { enumToLabel } from "@/lib/mappers";
 import { useAuth } from "@/context/AuthContext";
 import { useStoreScope } from "@/context/StoreContext";
-import { allowedWhatsAppViews, type WhatsAppViewMode } from "@/lib/permissions";
+import {
+  allowedWhatsAppViews,
+  canAccessWhatsAppView,
+  type WhatsAppViewMode,
+} from "@/lib/permissions";
 import { emitLeadsChanged } from "@/lib/crmEvents";
 import LeadCommunicationPanel from "./LeadCommunicationPanel";
 import { InlineLoader, ListSkeleton } from "@/components/ui/loader/CrmLoader";
@@ -141,9 +145,18 @@ export default function WhatsAppCommunicationHub({
   const { user } = useAuth();
   const { storeId: scopedStoreId } = useStoreScope();
   const viewModes = useMemo(() => allowedWhatsAppViews(user), [user]);
+  const canArchive = useMemo(
+    () => canAccessWhatsAppView(user, "archive"),
+    [user]
+  );
   const hubTabs = useMemo<ViewMode[]>(
-    () => (viewModes.length ? [...viewModes, "archive"] : []),
-    [viewModes]
+    () =>
+      viewModes.length
+        ? canArchive
+          ? [...viewModes, "archive"]
+          : [...viewModes]
+        : [],
+    [viewModes, canArchive]
   );
   const [inbox, setInbox] = useState<WhatsAppInboxItemDto[]>([]);
   const [loadingInbox, setLoadingInbox] = useState(true);
@@ -470,7 +483,7 @@ export default function WhatsAppCommunicationHub({
               {viewMode === "archive" ? "Archive" : "Chats"}
             </h2>
             <span className="text-[11px] text-[#667781]">{inbox.length || ""}</span>
-            {viewModes.length ? (
+            {canArchive && viewModes.length ? (
               <button
                 type="button"
                 onClick={() => {
@@ -702,7 +715,7 @@ export default function WhatsAppCommunicationHub({
                       >
                         {archivingId === rowKey ? "…" : "Restore"}
                       </button>
-                    ) : (
+                    ) : canArchive ? (
                       <button
                         type="button"
                         disabled={archivingId === rowKey}
@@ -734,7 +747,7 @@ export default function WhatsAppCommunicationHub({
                           </svg>
                         )}
                       </button>
-                    )}
+                    ) : null}
                   </div>
                 </div>
               );
@@ -779,7 +792,7 @@ export default function WhatsAppCommunicationHub({
             initialMessages={messages}
             archived={viewMode === "archive" || Boolean(activeInboxItem?.archived)}
             onArchiveProfile={
-              viewMode === "archive" || !activeInboxItem
+              !canArchive || viewMode === "archive" || !activeInboxItem
                 ? undefined
                 : () => setPendingArchive(activeInboxItem)
             }

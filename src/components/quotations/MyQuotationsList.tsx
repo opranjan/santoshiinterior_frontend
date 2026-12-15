@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/table";
 import { tokenStorage } from "@/lib/auth";
 import { quotationsApi } from "@/services/crmApi";
+import { ApiError } from "@/lib/api";
 import CreateQuotationModal, {
   type LeadQuotationContext,
 } from "./CreateQuotationModal";
@@ -297,6 +298,7 @@ export default function MyQuotationsList({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState(true);
   const [notice, setNotice] = useState("");
+  const [invoicingId, setInvoicingId] = useState<string | null>(null);
   const [sortKey, setSortKey] = useState<"name" | "amount" | "activity">(
     "activity"
   );
@@ -304,6 +306,21 @@ export default function MyQuotationsList({
   const [versionTarget, setVersionTarget] = useState<Quotation | null>(null);
   const [creatingVersion, setCreatingVersion] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+
+  const createInvoice = async (row: Quotation) => {
+    if (invoicingId) return;
+    setInvoicingId(row.id);
+    try {
+      const invoice = await quotationsApi.createInvoice(row.id);
+      setNotice(`${invoice.code} saved in Accounting → Invoice`);
+      window.setTimeout(() => setNotice(""), 2200);
+    } catch (err) {
+      setNotice(err instanceof ApiError ? err.message : "Failed to create invoice");
+      window.setTimeout(() => setNotice(""), 2200);
+    } finally {
+      setInvoicingId(null);
+    }
+  };
 
   const user = tokenStorage.getUser();
 
@@ -911,6 +928,15 @@ export default function MyQuotationsList({
                           </span>
                         </TableCell>
                         <TableCell className="px-3 py-3.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={invoicingId === row.id}
+                            onClick={() => void createInvoice(row)}
+                            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-[#E85D75] bg-[#fff5f7] px-3 py-1.5 text-xs font-medium text-[#E85D75] hover:bg-[#ffe8ee] disabled:opacity-60"
+                          >
+                            {invoicingId === row.id ? "Creating…" : "Create Invoice"}
+                          </button>
                           <button
                             type="button"
                             onClick={() => {
@@ -935,6 +961,7 @@ export default function MyQuotationsList({
                             </svg>
                             Share with Client
                           </button>
+                          </div>
                         </TableCell>
                         <TableCell className="px-3 py-3.5">
                           <div className="flex items-center gap-2.5">

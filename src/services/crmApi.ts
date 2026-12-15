@@ -1326,6 +1326,8 @@ export const projectsApi = {
   create: (body: Record<string, unknown>) => api.post("/projects", body),
   update: (id: string, body: Record<string, unknown>) =>
     api.put(`/projects/${id}`, body),
+  complete: (id: string) =>
+    api.post<{ project: Record<string, unknown> }>(`/projects/${id}/complete`, {}),
   remove: (id: string) => api.delete(`/projects/${id}`),
   listTaskAssignees: () =>
     api.get<{
@@ -1387,6 +1389,8 @@ export const quotationsApi = {
   update: (id: string, body: Record<string, unknown>) =>
     api.put(`/quotations/${id}`, body),
   remove: (id: string) => api.delete(`/quotations/${id}`),
+  createInvoice: (id: string) =>
+    api.post<InvoiceDto>(`/quotations/${id}/invoice`, {}),
   uploadAsset: async (id: string, file: File) => {
     const { tokenStorage } = await import("@/lib/auth");
     const base = (

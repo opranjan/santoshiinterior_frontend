@@ -378,6 +378,8 @@ export default function ProjectsTable() {
   const [confirmMoveLead, setConfirmMoveLead] = useState(false);
   const [sourceCustomerId, setSourceCustomerId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Project | null>(null);
+  const [completeTarget, setCompleteTarget] = useState<Project | null>(null);
+  const [completeBusy, setCompleteBusy] = useState(false);
   const [deleteBusy, setDeleteBusy] = useState(false);
   const [callingKey, setCallingKey] = useState<string | null>(null);
   const [vendorCallProject, setVendorCallProject] = useState<Project | null>(null);
@@ -827,6 +829,34 @@ export default function ProjectsTable() {
       setError(err instanceof Error ? err.message : "Failed to delete project");
     } finally {
       setDeleteBusy(false);
+    }
+  };
+
+  const confirmCompleteProject = async () => {
+    if (!completeTarget || completeBusy) return;
+    setCompleteBusy(true);
+    setError("");
+    try {
+      await projectsApi.complete(completeTarget.id);
+      setProjects((current) =>
+        current.map((p) =>
+          p.id === completeTarget.id
+            ? {
+                ...p,
+                status: "Completed",
+                progress: 100,
+                latestRemark: "Marked completed · moved to Warranty Desk",
+                updatedAt: new Date().toISOString(),
+              }
+            : p
+        )
+      );
+      toastSuccess(`${completeTarget.name} moved to Warranty Desk`);
+      setCompleteTarget(null);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to complete project");
+    } finally {
+      setCompleteBusy(false);
     }
   };
 
@@ -1409,11 +1439,20 @@ export default function ProjectsTable() {
                           View Elevation
                         </Link>
                         <Link
-                          href={`/sales/quotations/new?from=project&id=${p.id}`}
+                          href={`/quotations?create=1&projectId=${p.id}`}
                           className="text-sm text-[#8a7b68] hover:text-[#1c1610]"
                         >
                           Quotation
                         </Link>
+                        {p.status !== "Completed" ? (
+                          <button
+                            type="button"
+                            onClick={() => setCompleteTarget(p)}
+                            className="text-left text-sm font-semibold text-[#1f7a45] hover:text-[#145c32]"
+                          >
+                            Mark completed
+                          </button>
+                        ) : null}
                         <Link
                           href={`/customer-issues?projectId=${p.id}`}
                           className="text-sm text-[#8a7b68] hover:text-[#1c1610]"
@@ -1502,6 +1541,38 @@ export default function ProjectsTable() {
         ) : null}
       </div>
       )}
+
+      {completeTarget ? (
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/40 p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[#eadfcf] bg-white p-6 shadow-2xl dark:border-[#3a342c] dark:bg-[#161411]">
+            <h3 className="font-serif text-lg text-[#1c1610] dark:text-[#f3ece2]" style={serif}>
+              Mark project completed?
+            </h3>
+            <p className="mt-2 text-sm text-[#8a7b68]">
+              Mark <strong className="text-[#1c1610] dark:text-[#f3ece2]">{completeTarget.name}</strong>{" "}
+              as completed and move it to Warranty Desk. A customer warranty will be opened for this project.
+            </p>
+            <div className="mt-6 flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => !completeBusy && setCompleteTarget(null)}
+                disabled={completeBusy}
+                className="rounded-md border border-[#eadfcf] px-4 py-2 text-sm font-semibold text-[#5c5044] hover:bg-[#fbf8f3] disabled:opacity-50"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void confirmCompleteProject()}
+                disabled={completeBusy}
+                className="rounded-md bg-[#1f7a45] px-4 py-2 text-sm font-semibold text-white hover:bg-[#166534] disabled:opacity-50"
+              >
+                {completeBusy ? "Completing…" : "Mark completed"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       {deleteTarget ? (
         <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-black/40 p-4">

@@ -91,6 +91,60 @@ function formatDue(iso?: string | null) {
   });
 }
 
+type TaskGroup = {
+  key: string;
+  label: string;
+  kind: "Project" | "Lead" | "General";
+  tasks: TrackerTaskDto[];
+};
+
+function taskGroupMeta(task: TrackerTaskDto): Pick<TaskGroup, "key" | "label" | "kind"> {
+  if (task.project?.id || task.projectId) {
+    const name = task.project?.name || "Project";
+    return {
+      key: `project:${task.project?.id || task.projectId}`,
+      label: name,
+      kind: "Project",
+    };
+  }
+  const leadTitle = task.title.match(/^Follow up lead\s*[·•-]\s*(.+)$/i);
+  const leadId = task.description?.match(/Lead ID:\s*(\S+)/i);
+  if (leadTitle || leadId) {
+    const name = leadTitle?.[1]?.trim() || "Lead";
+    return {
+      key: `lead:${leadId?.[1] || name.toLowerCase()}`,
+      label: name,
+      kind: "Lead",
+    };
+  }
+  return { key: "general", label: "General", kind: "General" };
+}
+
+function groupTasks(tasks: TrackerTaskDto[]): TaskGroup[] {
+  const order: string[] = [];
+  const map = new Map<string, TaskGroup>();
+  for (const task of tasks) {
+    const meta = taskGroupMeta(task);
+    const existing = map.get(meta.key);
+    if (existing) existing.tasks.push(task);
+    else {
+      order.push(meta.key);
+      map.set(meta.key, { ...meta, tasks: [task] });
+    }
+  }
+  const rank = (kind: TaskGroup["kind"]) =>
+    kind === "Project" ? 0 : kind === "Lead" ? 1 : 2;
+  return order
+    .map((key) => map.get(key)!)
+    .sort((a, b) => rank(a.kind) - rank(b.kind) || a.label.localeCompare(b.label));
+}
+
+const GROUP_KIND: Record<TaskGroup["kind"], string> = {
+  Project: "bg-[#f6efe4] text-[#9a7748]",
+  Lead: "bg-[#eaf6ee] text-[#1f7a45]",
+  General: "bg-[#efe6d8] text-[#6b5d4d]",
+};
+
 function initials(name: string) {
   return name
     .split(/\s+/)
@@ -149,6 +203,7 @@ export default function TaskTrackerWorkspace() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<TrackerTaskDto[]>([]);
+  const [selectedGroupKey, setSelectedGroupKey] = useState<string | null>(null);
   const [summary, setSummary] = useState({
     total: 0,
     todo: 0,
@@ -317,6 +372,17 @@ export default function TaskTrackerWorkspace() {
     })();
   }, []);
 
+  const collections = useMemo(() => groupTasks(items), [items]);
+  const activeCollection =
+    collections.find((group) => group.key === selectedGroupKey) || null;
+  const scopedItems = activeCollection ? activeCollection.tasks : items;
+
+  useEffect(() => {
+    if (selectedGroupKey && !collections.some((group) => group.key === selectedGroupKey)) {
+      setSelectedGroupKey(null);
+    }
+  }, [collections, selectedGroupKey]);
+
   const byStatus = useMemo(() => {
     const map: Record<TrackerTaskStatus, TrackerTaskDto[]> = {
       TODO: [],
@@ -324,15 +390,15 @@ export default function TaskTrackerWorkspace() {
       IN_REVIEW: [],
       COMPLETED: [],
     };
-    for (const item of items) {
+    for (const item of scopedItems) {
       if (map[item.status]) map[item.status].push(item);
     }
     return map;
-  }, [items]);
+  }, [scopedItems]);
 
   const calendarEvents = useMemo(() => {
     const events: EventInput[] = [];
-    for (const task of items) {
+    for (const task of scopedItems) {
       const start = dueDateKey(task.dueDate);
       if (!start) continue;
       const colors = calendarColors(task);
@@ -351,11 +417,11 @@ export default function TaskTrackerWorkspace() {
       });
     }
     return events;
-  }, [items]);
+  }, [scopedItems]);
 
   const undatedTasks = useMemo(
-    () => items.filter((task) => !dueDateKey(task.dueDate)),
-    [items]
+    () => scopedItems.filter((task) => !dueDateKey(task.dueDate)),
+    [scopedItems]
   );
 
   const onCalendarEventClick = (info: EventClickArg) => {
@@ -733,8 +799,78 @@ export default function TaskTrackerWorkspace() {
         </div>
       </div>
 
+      {(view === "kanban" || view === "list") && !activeCollection ? (
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {collections.length === 0 ? (
+            <p className="text-sm text-[#8a7b68]">No tasks in these filters.</p>
+          ) : (
+            collections.map((group) => {
+              const counts = COLUMNS.map((col) => ({
+                ...col,
+                count: group.tasks.filter((task) => task.status === col.id).length,
+              }));
+              return (
+                <button
+                  key={group.key}
+                  type="button"
+                  onClick={() => setSelectedGroupKey(group.key)}
+                  className="rounded-2xl border border-[#e8dfd2] bg-white p-4 text-left shadow-sm transition hover:border-[#c4a574]"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span
+                        className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${GROUP_KIND[group.kind]}`}
+                      >
+                        {group.kind}
+                      </span>
+                      <p className="mt-2 truncate font-serif text-lg text-[#2b2118]">
+                        {group.label}
+                      </p>
+                    </div>
+                    <span className="rounded-full bg-[#efe6d8] px-2 py-0.5 text-xs font-semibold text-[#5c4a32]">
+                      {group.tasks.length}
+                    </span>
+                  </div>
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {counts.map((col) => (
+                      <span
+                        key={col.id}
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${col.countClass}`}
+                      >
+                        {col.label} {col.count}
+                      </span>
+                    ))}
+                  </div>
+                </button>
+              );
+            })
+          )}
+        </div>
+      ) : null}
+
+      {activeCollection && (view === "kanban" || view === "list" || view === "calendar") ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e8dfd2] bg-white px-3 py-2.5">
+          <button
+            type="button"
+            onClick={() => setSelectedGroupKey(null)}
+            className="text-sm font-semibold text-[#9a7748] hover:text-[#1c1610]"
+          >
+            ← All collections
+          </button>
+          <span
+            className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${GROUP_KIND[activeCollection.kind]}`}
+          >
+            {activeCollection.kind}
+          </span>
+          <p className="text-sm font-semibold text-[#2b2118]">{activeCollection.label}</p>
+          <span className="text-xs text-[#8a7b68]">
+            {activeCollection.tasks.length} task{activeCollection.tasks.length === 1 ? "" : "s"}
+          </span>
+        </div>
+      ) : null}
+
       {/* Kanban */}
-      {view === "kanban" ? (
+      {view === "kanban" && activeCollection ? (
         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((col) => (
             <div
@@ -875,7 +1011,7 @@ export default function TaskTrackerWorkspace() {
             </div>
           ))}
         </div>
-      ) : view === "list" ? (
+      ) : view === "list" && activeCollection ? (
         <div className="overflow-hidden rounded-2xl border border-[#e8dfd2] bg-white">
           <table className="w-full text-left text-sm">
             <thead className="bg-[#f7f3ed] text-[11px] uppercase tracking-wide text-[#8a7b68]">
@@ -890,11 +1026,15 @@ export default function TaskTrackerWorkspace() {
               </tr>
             </thead>
             <tbody>
-              {items.map((task) => (
+              {scopedItems.map((task) => (
                 <tr key={task.id} className="border-t border-[#efe6d8]">
                   <td className="px-4 py-3">
                     <p className="font-medium text-[#2b2118]">{task.title}</p>
-                    <p className="text-[11px] text-[#8a7b68]">{task.project?.name || "—"}</p>
+                    <p className="text-[11px] text-[#8a7b68]">
+                      {activeCollection?.kind === "Lead"
+                        ? "Lead"
+                        : task.project?.name || "—"}
+                    </p>
                   </td>
                   <td className="px-4 py-3 text-xs">{task.status.replace("_", " ")}</td>
                   <td className="px-4 py-3 text-xs">{task.priority}</td>

@@ -58,6 +58,8 @@ export const CRM_ROLES: RoleDefinition[] = [
       "quotations.manage",
       "projects.manage",
       "reports.store",
+      "finance.manage",
+      "catalog.videos.view",
     ],
   },
   {

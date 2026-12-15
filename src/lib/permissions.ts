@@ -149,12 +149,29 @@ export const WHATSAPP_ALL_TABS_PERMISSION = "messages.whatsapp.all";
 
 export type WhatsAppViewMode = keyof typeof WHATSAPP_VIEW_PERMISSIONS;
 
+/** Manager and Store Manager: Lead + Project WhatsApp only. */
+export const isManagerWhatsAppUser = (user: AuthUser | null | undefined) => {
+  if (!user) return false;
+  if (user.role === "SUPER_ADMIN" || user.role === "ADMIN") return false;
+  if (user.role === "MANAGER") return true;
+  if (user.accessRole?.key === "MANAGER" || user.accessRole?.key === "STORE_MANAGER") {
+    return true;
+  }
+  if (user.accessRole?.baseRole === "MANAGER") return true;
+  const label = String(user.accessRole?.label || "");
+  return /^manager$/i.test(label) || /^store\s*manager$/i.test(label);
+};
+
 export const canAccessWhatsAppView = (
   user: AuthUser | null | undefined,
   viewMode: WhatsAppViewMode | "archive"
 ): boolean => {
   if (!user) return false;
   if (user.role === "SUPER_ADMIN") return true;
+  // Manager / Store Manager: no Campaign, Vendor, or Archive.
+  if (isManagerWhatsAppUser(user)) {
+    return viewMode === "lead" || viewMode === "project";
+  }
   if (viewMode === "archive") {
     return (["lead", "project", "campaign", "vendor"] as WhatsAppViewMode[]).some(
       (mode) => canAccessWhatsAppView(user, mode)
@@ -166,10 +183,6 @@ export const canAccessWhatsAppView = (
   }
   // Design Team: WhatsApp → Leads + Projects only
   if (isDesignTeamUser(user)) {
-    return viewMode === "lead" || viewMode === "project";
-  }
-  // Store Manager: WhatsApp → Leads + Projects only (no Campaign)
-  if (isStoreManagerUser(user)) {
     return viewMode === "lead" || viewMode === "project";
   }
   // Procurement panel: WhatsApp → Projects + Vendor only
@@ -212,7 +225,7 @@ export const allowedWhatsAppViews = (
     return ["lead"];
   }
   if (isDesignTeamUser(user)) return ["lead", "project"];
-  if (isStoreManagerUser(user)) return ["lead", "project"];
+  if (isManagerWhatsAppUser(user) || isStoreManagerUser(user)) return ["lead", "project"];
   if (isProcurementPanelUser(user)) return ["project", "vendor"];
   return (["lead", "project", "campaign", "vendor"] as WhatsAppViewMode[]).filter(
     (mode) => canAccessWhatsAppView(user, mode)
@@ -469,6 +482,43 @@ export const canAccessRoute = (
     return false;
   }
   if (path === "/franchisee" || path.startsWith("/franchisee/")) return false;
+  if (
+    isManagerWhatsAppUser(user) &&
+    (path === "/design/designing" ||
+      path.startsWith("/design/designing/") ||
+      path === "/design/elevation-collection" ||
+      path.startsWith("/design/elevation-collection/") ||
+      path === "/design/catalog-pdf" ||
+      path.startsWith("/design/catalog-pdf/"))
+  ) {
+    return false;
+  }
+  if (
+    isManagerWhatsAppUser(user) &&
+    (path === "/accounting" || path.startsWith("/accounting/"))
+  ) {
+    return true;
+  }
+  if (
+    isManagerWhatsAppUser(user) &&
+    (path === "/operations/procurement" ||
+      path.startsWith("/operations/procurement/") ||
+      path === "/operations/vendors" ||
+      path.startsWith("/operations/vendors/") ||
+      path === "/users" ||
+      path.startsWith("/users/") ||
+      path === "/franchisees" ||
+      path.startsWith("/franchisees/") ||
+      path === "/casual-staff" ||
+      path.startsWith("/casual-staff/") ||
+      path === "/settings" ||
+      path === "/vendor-payments" ||
+      path.startsWith("/vendor-payments/") ||
+      path === "/documents" ||
+      path.startsWith("/documents/"))
+  ) {
+    return false;
+  }
   if (user.role === "SUPER_ADMIN") return true;
   const match =
     ROUTE_PERMISSIONS.filter(
@@ -942,14 +992,24 @@ export const HR_NAV_ITEMS: NavPermissionGroup[] = [
   { name: "Settings", path: "/hr/settings", permissions: HR_PANEL_PERMS },
 ];
 
+const MANAGER_DESIGN_PATHS = new Set([
+  "/design/elevation",
+  "/design/saved-catalog-pdf",
+]);
+
 const filterNavNode = (
   item: NavPermissionItem,
   user: AuthUser | null | undefined
 ): NavPermissionItem | null => {
   if (item.subItems?.length) {
-    const subItems = item.subItems
+    let subItems = item.subItems
       .map((sub) => filterNavNode(sub, user))
       .filter(Boolean) as NavPermissionItem[];
+    if (isManagerWhatsAppUser(user) && item.name === "Design") {
+      subItems = subItems.filter((sub) =>
+        MANAGER_DESIGN_PATHS.has(String(sub.path || ""))
+      );
+    }
     if (!subItems.length) return null;
     return { ...item, subItems };
   }
@@ -963,9 +1023,33 @@ export const filterNavItems = (
   items: NavPermissionGroup[],
   user: AuthUser | null | undefined
 ): NavPermissionGroup[] => {
-  return items
+  let filtered = items
     .map((item) => filterNavNode(item, user))
     .filter(Boolean) as NavPermissionGroup[];
+  if (!isManagerWhatsAppUser(user)) return filtered;
+  filtered = filtered.filter(
+    (item) =>
+      !["Procurement", "Vendors", "Admin", "Vendor Payment", "Documents"].includes(
+        item.name
+      )
+  );
+  const ensureItem = (name: string, afterName?: string) => {
+    if (filtered.some((item) => item.name === name)) return;
+    const source = items.find((item) => item.name === name);
+    if (!source) return;
+    const entry = {
+      ...source,
+      subItems: source.subItems ? [...source.subItems] : undefined,
+    };
+    const afterIndex = afterName
+      ? filtered.findIndex((item) => item.name === afterName)
+      : -1;
+    if (afterIndex >= 0) filtered.splice(afterIndex + 1, 0, entry);
+    else filtered.push(entry);
+  };
+  ensureItem("Accounting", "Payments");
+  ensureItem("Catalog Video", "Customer Issue");
+  return filtered;
 };
 
 export const isFranchiseeUser = (user: AuthUser | null | undefined) => {

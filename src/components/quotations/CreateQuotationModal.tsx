@@ -45,6 +45,8 @@ type Props = {
   onCreated?: (id: string) => void;
   /** When set, shows the simplified lead-workspace create form (no source picker). */
   leadContext?: LeadQuotationContext | null;
+  /** Pre-select a project in the new quotation form. */
+  initialProjectId?: string | null;
 };
 
 const accent = "#171717";
@@ -63,6 +65,7 @@ export default function CreateQuotationModal({
   onClose,
   onCreated,
   leadContext = null,
+  initialProjectId = null,
 }: Props) {
   const isLeadMode = Boolean(leadContext?.leadId);
   const [name, setName] = useState("");
@@ -106,8 +109,8 @@ export default function CreateQuotationModal({
     }
 
     setName("");
-    setSource("leads");
-    setSourceId("");
+    setSource(initialProjectId ? "projects" : "leads");
+    setSourceId(initialProjectId || "");
 
     let cancelled = false;
     (async () => {
@@ -129,23 +132,26 @@ export default function CreateQuotationModal({
             projectType: l.projectType,
           }))
         );
-        setProjects(
-          (projectsRes.items || []).map((p) => {
-            const row = p as Record<string, unknown>;
-            const customer = row.customer as { id?: string } | null | undefined;
-            return {
-              id: String(row.id),
-              label: String(row.name || row.clientName || "Project"),
-              clientName: String(row.clientName || row.name || "Client"),
-              phone: (row.phone as string | null) || null,
-              email: null,
-              storeId: (row.storeId as string | null) || null,
-              projectType: (row.projectType as string | null) || null,
-              customerId:
-                (row.customerId as string | null) || customer?.id || null,
-            };
-          })
-        );
+        const projectOptions = (projectsRes.items || []).map((p) => {
+          const row = p as Record<string, unknown>;
+          const customer = row.customer as { id?: string } | null | undefined;
+          return {
+            id: String(row.id),
+            label: String(row.name || row.clientName || "Project"),
+            clientName: String(row.clientName || row.name || "Client"),
+            phone: (row.phone as string | null) || null,
+            email: null,
+            storeId: (row.storeId as string | null) || null,
+            projectType: (row.projectType as string | null) || null,
+            customerId:
+              (row.customerId as string | null) || customer?.id || null,
+          };
+        });
+        setProjects(projectOptions);
+        if (initialProjectId) {
+          const match = projectOptions.find((row) => row.id === initialProjectId);
+          if (match) setName(match.label);
+        }
       } catch (err) {
         if (!cancelled) {
           setError(
@@ -162,7 +168,7 @@ export default function CreateQuotationModal({
     return () => {
       cancelled = true;
     };
-  }, [open, leadContext]);
+  }, [open, leadContext, initialProjectId]);
 
   const options = source === "leads" ? leads : projects;
   const selected = useMemo(() => {
