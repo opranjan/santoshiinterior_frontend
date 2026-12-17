@@ -96,15 +96,14 @@ export default function MetaCampaigns() {
             : item
         )
       );
-      setCampaign((current) =>
-        current?.campaignId === row.campaignId
-          ? {
-              ...current,
-              metaStatus: updated.status,
-              configuredStatus: updated.configuredStatus,
-            }
-          : current
-      );
+      setCampaign((current) => {
+        if (!current || current.campaignId !== row.campaignId) return current;
+        return {
+          ...current,
+          metaStatus: updated.status,
+          configuredStatus: updated.configuredStatus,
+        };
+      });
     } catch (err) {
       setRowError(err instanceof Error ? err.message : "Could not update this campaign");
     } finally {
