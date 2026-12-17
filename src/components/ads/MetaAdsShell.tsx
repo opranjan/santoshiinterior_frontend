@@ -39,6 +39,8 @@ export default function MetaAdsShell({
 }) {
   const pathname = usePathname();
   const [connected, setConnected] = useState<boolean | null>(null);
+  const [balanceLabel, setBalanceLabel] = useState<string | null>(null);
+  const [addFundsUrl, setAddFundsUrl] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,6 +51,26 @@ export default function MetaAdsShell({
       })
       .catch(() => {
         if (!cancelled) setConnected(false);
+      });
+    metaLeadAdsApi
+      .getBalance()
+      .then((row) => {
+        if (cancelled) return;
+        setAddFundsUrl(row.addFundsUrl || null);
+        if (row.balance == null || Number.isNaN(row.balance)) {
+          setBalanceLabel(null);
+          return;
+        }
+        const formatted = new Intl.NumberFormat("en-IN", {
+          style: "currency",
+          currency: row.currency || "INR",
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        }).format(row.balance);
+        setBalanceLabel(row.kind === "due" ? `${formatted} due` : formatted);
+      })
+      .catch(() => {
+        if (!cancelled) setBalanceLabel(null);
       });
     return () => {
       cancelled = true;
@@ -113,6 +135,21 @@ export default function MetaAdsShell({
                 <circle cx="17.2" cy="6.8" r="1" fill="#E1306C" />
               </svg>
             </span>
+            {balanceLabel ? (
+              <span className="inline-flex h-10 items-center rounded-xl bg-emerald-50 px-3 text-xs font-semibold text-emerald-800">
+                Balance {balanceLabel}
+              </span>
+            ) : null}
+            {addFundsUrl ? (
+              <a
+                href={addFundsUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-10 items-center rounded-xl border border-[var(--meta-border)] bg-white px-3 text-xs font-semibold text-[var(--meta-ink)] hover:border-emerald-300"
+              >
+                Add balance
+              </a>
+            ) : null}
             <Link
               href="/ads/meta/connection"
               className="inline-flex h-10 items-center rounded-xl border border-[var(--meta-border)] bg-white px-3 text-xs font-semibold text-[var(--meta-muted)] hover:text-[var(--meta-ink)]"

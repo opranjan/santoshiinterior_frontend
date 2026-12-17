@@ -37,6 +37,7 @@ type Options = {
 
 
 
+
 export function useVendorChatSocket({
   enabled = true,
   threadUserId,

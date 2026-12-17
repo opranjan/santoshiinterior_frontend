@@ -516,6 +516,7 @@ export type MetaAdsCampaignDto = {
   lastLeadAt?: string | null;
   source: "crm" | "meta" | "both";
   metaStatus?: string | null;
+  configuredStatus?: string | null;
   objective?: string | null;
   dailyBudget?: string | null;
   lifetimeBudget?: string | null;
@@ -593,6 +594,15 @@ export type MetaLeadAdsSyncResultDto = {
 
 export const metaLeadAdsApi = {
   getStatus: () => api.get<MetaLeadAdsStatusDto>("/meta-leads/status"),
+  getBalance: () =>
+    api.get<{
+      adAccountId: string;
+      currency?: string;
+      balance?: number | null;
+      kind?: "available" | "due";
+      addFundsUrl: string;
+      error?: string | null;
+    }>("/meta-leads/balance"),
   getOverview: () => api.get<MetaAdsOverviewDto>("/meta-leads/overview"),
   listLeads: (query?: {
     search?: string;
@@ -625,6 +635,13 @@ export const metaLeadAdsApi = {
   }) => api.post<MetaAdsCampaignDto>("/meta-leads/campaigns", body),
   publishFullLeadAd: (body: MetaAdsPublishPayload) =>
     api.post<MetaAdsPublishResultDto>("/meta-leads/campaigns/publish", body),
+  updateAdSetBudget: (id: string, dailyBudget: number) =>
+    api.post<{
+      id: string;
+      dailyBudget?: string | null;
+      campaignDailyBudget?: string | null;
+      budgetOn?: "campaign" | "adset";
+    }>(`/meta-leads/adsets/${encodeURIComponent(id)}/budget`, { dailyBudget }),
   listAdSets: (query?: { search?: string }) =>
     api.get<{
       items: MetaAdsAdSetDto[];
@@ -641,6 +658,18 @@ export const metaLeadAdsApi = {
       metaError?: string | null;
       fromMeta?: boolean;
     }>("/meta-leads/ads", query),
+  setDeliveryStatus: (body: {
+    level: "campaign" | "adset" | "ad";
+    id: string;
+    status: "ACTIVE" | "PAUSED";
+  }) =>
+    api.post<{
+      id: string;
+      level: string;
+      name?: string | null;
+      status: string;
+      configuredStatus: string;
+    }>("/meta-leads/delivery", body),
   listLeadForms: () =>
     api.get<{ items: MetaLeadFormDto[]; pageId: string }>("/meta-leads/lead-forms"),
   uploadAdImage: (body: {
@@ -683,9 +712,11 @@ export type MetaAdsAdSetDto = {
   id: string;
   name: string;
   status?: string | null;
+  configuredStatus?: string | null;
   campaignId?: string | null;
   campaignName?: string | null;
   dailyBudget?: string | null;
+  campaignDailyBudget?: string | null;
   lifetimeBudget?: string | null;
   optimizationGoal?: string | null;
   billingEvent?: string | null;
@@ -699,6 +730,7 @@ export type MetaAdsAdDto = {
   id: string;
   name: string;
   status?: string | null;
+  configuredStatus?: string | null;
   adsetId?: string | null;
   adsetName?: string | null;
   campaignId?: string | null;
@@ -805,6 +837,15 @@ export type MetaAdsInsightsDto = {
     adAccountId?: string | null;
     error?: string | null;
     account?: MetaAdsInsightMetricsDto | null;
+    balance?: {
+      currency?: string;
+      balance?: number | null;
+      amountSpent?: number | null;
+      spendCap?: number | null;
+      prepaid?: boolean;
+      kind?: "available" | "due";
+      error?: string | null;
+    } | null;
     campaigns: MetaAdsInsightMetricsDto[];
     daily: Array<{
       date?: string | null;

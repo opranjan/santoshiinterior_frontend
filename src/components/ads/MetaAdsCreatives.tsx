@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import MetaAdsShell from "@/components/ads/MetaAdsShell";
+import MetaDeliveryToggle, { metaDeliveryLabel } from "@/components/ads/MetaDeliveryToggle";
 import { TableSkeleton } from "@/components/ui/loader/CrmLoader";
 import { metaLeadAdsApi, type MetaAdsAdDto } from "@/services/crmApi";
 
@@ -14,6 +15,8 @@ export default function MetaAdsCreatives() {
   const [adAccountId, setAdAccountId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [rowError, setRowError] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -33,6 +36,33 @@ export default function MetaAdsCreatives() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const setDelivery = async (row: MetaAdsAdDto, status: "ACTIVE" | "PAUSED") => {
+    try {
+      setBusyId(row.id);
+      setRowError("");
+      const updated = await metaLeadAdsApi.setDeliveryStatus({
+        level: "ad",
+        id: row.id,
+        status,
+      });
+      setItems((prev) =>
+        prev.map((item) =>
+          item.id === row.id
+            ? {
+                ...item,
+                status: updated.status,
+                configuredStatus: updated.configuredStatus,
+              }
+            : item
+        )
+      );
+    } catch (err) {
+      setRowError(err instanceof Error ? err.message : "Could not update this ad");
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   return (
     <MetaAdsShell title="Ads & Creatives" subtitle="Live ads from your Meta ad account">
@@ -70,6 +100,7 @@ export default function MetaAdsCreatives() {
 
       {loading ? <TableSkeleton rows={6} /> : null}
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {rowError ? <p className="text-sm text-red-600">{rowError}</p> : null}
 
       {!loading && !error ? (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
@@ -86,6 +117,7 @@ export default function MetaAdsCreatives() {
                     <th className="px-4 py-3 font-semibold">Campaign</th>
                     <th className="px-4 py-3 font-semibold">Ad set</th>
                     <th className="px-4 py-3 font-semibold">Status</th>
+                    <th className="px-4 py-3 font-semibold">Delivery</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -119,8 +151,16 @@ export default function MetaAdsCreatives() {
                       </td>
                       <td className="px-4 py-3">
                         <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold">
-                          {row.status || "—"}
+                          {metaDeliveryLabel(row.status)}
                         </span>
+                      </td>
+                      <td className="px-4 py-3">
+                        <MetaDeliveryToggle
+                          status={row.status}
+                          configuredStatus={row.configuredStatus}
+                          busy={busyId === row.id}
+                          onChange={(status) => void setDelivery(row, status)}
+                        />
                       </td>
                     </tr>
                   ))}

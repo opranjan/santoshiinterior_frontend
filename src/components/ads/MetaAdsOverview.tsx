@@ -11,9 +11,21 @@ import {
   type MetaAdsOverviewDto,
 } from "@/services/crmApi";
 
-function money(value?: number | null) {
+function money(value?: number | null, currency = "INR", digits = 0) {
   if (value == null || Number.isNaN(value)) return "—";
-  return `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
+  try {
+    return new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: currency || "INR",
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    }).format(value);
+  } catch {
+    return `₹${value.toLocaleString("en-IN", {
+      minimumFractionDigits: digits,
+      maximumFractionDigits: digits,
+    })}`;
+  }
 }
 
 function Kpi({
@@ -89,6 +101,9 @@ export default function MetaAdsOverview() {
   }, []);
 
   const spend = insights?.meta?.account?.spend ?? null;
+  const accountBalance = insights?.meta?.balance;
+  const balanceValue = accountBalance?.balance ?? null;
+  const balanceCurrency = accountBalance?.currency || "INR";
   const leads =
     insights?.meta?.account?.leads ??
     overview?.stats.total ??
@@ -119,8 +134,20 @@ export default function MetaAdsOverview() {
       {!loading && overview ? (
         <div className="grid gap-5 xl:grid-cols-[1fr_300px]">
           <div className="space-y-5">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
               <Kpi label="Total Spend" value={money(spend)} hint="Last 30 days (Meta)" />
+              <Kpi
+                label="Current Balance"
+                value={money(balanceValue, balanceCurrency, 2)}
+                hint={
+                  accountBalance?.error
+                    ? "Could not load balance"
+                    : accountBalance?.kind === "due"
+                      ? "Amount due on this ad account"
+                      : "Available on this ad account"
+                }
+                accent="text-emerald-700"
+              />
               <Kpi
                 label="Total Leads"
                 value={leads != null ? String(leads) : "—"}

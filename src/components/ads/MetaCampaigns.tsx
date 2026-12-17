@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import React, { useCallback, useEffect, useState } from "react";
 import MetaAdsShell from "@/components/ads/MetaAdsShell";
+import MetaDeliveryToggle, { metaDeliveryLabel } from "@/components/ads/MetaDeliveryToggle";
 import { TableSkeleton } from "@/components/ui/loader/CrmLoader";
 import {
   metaLeadAdsApi,
@@ -44,6 +45,8 @@ export default function MetaCampaigns() {
   const [fromMeta, setFromMeta] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [rowError, setRowError] = useState("");
 
   const [campaign, setCampaign] = useState<MetaAdsCampaignDto | null>(null);
   const [leads, setLeads] = useState<MetaLeadAdsLeadDto[]>([]);
@@ -71,6 +74,43 @@ export default function MetaCampaigns() {
       setLoading(false);
     }
   }, [query]);
+
+  const setDelivery = async (row: MetaAdsCampaignDto, status: "ACTIVE" | "PAUSED") => {
+    if (!row.campaignId) return;
+    try {
+      setBusyId(row.campaignId);
+      setRowError("");
+      const updated = await metaLeadAdsApi.setDeliveryStatus({
+        level: "campaign",
+        id: row.campaignId,
+        status,
+      });
+      setItems((prev) =>
+        prev.map((item) =>
+          item.campaignId === row.campaignId
+            ? {
+                ...item,
+                metaStatus: updated.status,
+                configuredStatus: updated.configuredStatus,
+              }
+            : item
+        )
+      );
+      setCampaign((current) =>
+        current?.campaignId === row.campaignId
+          ? {
+              ...current,
+              metaStatus: updated.status,
+              configuredStatus: updated.configuredStatus,
+            }
+          : current
+      );
+    } catch (err) {
+      setRowError(err instanceof Error ? err.message : "Could not update this campaign");
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const loadDetail = useCallback(async (key: string, opts?: { sync?: boolean }) => {
     if (!key) {
@@ -160,6 +200,7 @@ export default function MetaCampaigns() {
 
       {loading ? <TableSkeleton rows={6} /> : null}
       {error ? <p className="text-sm text-red-600">{error}</p> : null}
+      {rowError ? <p className="text-sm text-red-600">{rowError}</p> : null}
 
       {!loading && !error ? (
         <div className="grid gap-4 xl:grid-cols-[1.1fr_0.9fr]">
@@ -182,6 +223,7 @@ export default function MetaCampaigns() {
                       <th className="px-4 py-3 font-semibold">Campaign</th>
                       <th className="px-4 py-3 font-semibold">Leads</th>
                       <th className="px-4 py-3 font-semibold">Status</th>
+                      <th className="px-4 py-3 font-semibold">Delivery</th>
                       <th className="px-4 py-3 font-semibold">Source</th>
                     </tr>
                   </thead>
@@ -217,8 +259,20 @@ export default function MetaCampaigns() {
                           </td>
                           <td className="px-4 py-3">
                             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold">
-                              {row.metaStatus || "—"}
+                              {metaDeliveryLabel(row.metaStatus)}
                             </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            {row.campaignId ? (
+                              <MetaDeliveryToggle
+                                status={row.metaStatus}
+                                configuredStatus={row.configuredStatus}
+                                busy={busyId === row.campaignId}
+                                onChange={(status) => void setDelivery(row, status)}
+                              />
+                            ) : (
+                              "—"
+                            )}
                           </td>
                           <td className="px-4 py-3 text-slate-500">{sourceLabel(row.source)}</td>
                         </tr>
@@ -263,7 +317,7 @@ export default function MetaCampaigns() {
                     <p className="text-[10px] uppercase tracking-[0.12em] text-slate-500">
                       Meta status
                     </p>
-                    <p className="mt-1 font-medium text-slate-900">{campaign.metaStatus || "—"}</p>
+                    <p className="mt-1 font-medium text-slate-900">{metaDeliveryLabel(campaign.metaStatus)}</p>
                   </div>
                 </div>
 
