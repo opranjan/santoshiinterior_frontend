@@ -240,6 +240,7 @@ export default function TelephonyHub() {
   }, [user?.phone, agentNumber]);
 
   const connected = Boolean(status?.clickToCallReady);
+  const knowlarity = status?.provider === "knowlarity";
   const webhookReceived = Boolean(status?.webhookActivity?.lastReceivedAt);
 
   const saveExophone = async () => {
@@ -271,10 +272,15 @@ export default function TelephonyHub() {
       if (result.originate.mode === "manual") {
         throw new Error(
           result.originate.message ||
-            "Click-to-call is not configured on this server. Use Exotel — do not open the phone app."
+            "Click-to-call is not configured on this server."
         );
       }
-      setNotice(result.originate.message || "Exotel is calling your mobile first.");
+      setNotice(
+        result.originate.message ||
+          (knowlarity
+            ? "Knowlarity is calling your mobile first."
+            : "Exotel is calling your mobile first.")
+      );
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Click-to-call failed");
@@ -384,7 +390,7 @@ export default function TelephonyHub() {
               <p className="text-[11px] uppercase tracking-[0.32em] text-[#9a7748]">Santoshi Interiors · Telephony</p>
               <div className="mt-1 flex flex-wrap items-center gap-3">
                 <h1 className="font-serif text-3xl tracking-tight text-[#1c1610] md:text-4xl" style={serif}>
-                  Exotel Cloud
+                  {knowlarity ? "Knowlarity" : "Exotel Cloud"}
                 </h1>
                 <span className="inline-flex items-center gap-2 rounded-full bg-white px-3 py-1 text-sm font-medium text-[#1c1610] ring-1 ring-[#eadfcf]">
                   <span
@@ -396,7 +402,9 @@ export default function TelephonyHub() {
                 </span>
               </div>
               <p className="mt-2 max-w-xl text-sm leading-6 text-[#6b645b]">
-                Click-to-call rings your mobile first. After you answer, Exotel connects the customer on the ExoPhone.
+                {knowlarity
+                  ? "Click-to-call rings your mobile first. After you answer, Knowlarity connects the customer."
+                  : "Click-to-call rings your mobile first. After you answer, Exotel connects the customer on the ExoPhone."}
               </p>
             </div>
           </div>
@@ -408,6 +416,7 @@ export default function TelephonyHub() {
             >
               Refresh status
             </button>
+            {knowlarity ? null : (
             <a
               href="https://my.exotel.com"
               target="_blank"
@@ -416,17 +425,52 @@ export default function TelephonyHub() {
             >
               Manage in Exotel
             </a>
+            )}
           </div>
         </div>
 
         <div className="flex flex-wrap gap-2 border-t border-[#eadfcf]/80 px-6 py-4 pl-7 lg:px-7 lg:pl-8">
           <Pill ok={Boolean(status?.configured)} label={status?.configured ? "Telephony configured" : "Not configured"} />
-          <Pill ok={Boolean(status?.exotelConfigured)} warn={!status?.exotelConfigured} label={status?.exotelConfigured ? "Exotel API ready" : "Exotel needs keys"} />
+          <Pill
+            ok={knowlarity ? Boolean(status?.knowlarityConfigured) : Boolean(status?.exotelConfigured)}
+            warn={knowlarity ? !status?.knowlarityConfigured : !status?.exotelConfigured}
+            label={
+              knowlarity
+                ? status?.knowlarityConfigured
+                  ? "Knowlarity API ready"
+                  : "Knowlarity needs keys"
+                : status?.exotelConfigured
+                  ? "Exotel API ready"
+                  : "Exotel needs keys"
+            }
+          />
           <Pill ok={Boolean(status?.clickToCallReady)} warn={!status?.clickToCallReady} label={status?.clickToCallReady ? "Click-to-call ready" : "Click-to-call not ready"} />
           <Pill ok={false} label={status?.sipConfigured ? "SIP on" : "SIP off"} />
           <Pill ok={webhookReceived} warn={!webhookReceived} label={webhookReceived ? "CDR synced" : "CDR sync pending"} />
         </div>
 
+        {knowlarity ? (
+          <div className="border-t border-[#eadfcf]/80 bg-[#fbf8f3] px-6 py-5 pl-7 lg:px-7 lg:pl-8">
+            <p className="text-xs leading-6 text-[#8a7b68]">
+              SR number{" "}
+              <span className="font-medium text-[#1c1610]">{status?.knowlarityKNumber || "—"}</span>
+              {" · "}Caller ID{" "}
+              <span className="font-medium text-[#1c1610]">{status?.knowlarityCallerId || "—"}</span>
+            </p>
+            <p className="mt-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-[#9a7748]">
+              Log push URL for Knowlarity
+            </p>
+            <p className="mt-1 break-all rounded-2xl border border-[#eadfcf] bg-white px-4 py-3 font-mono text-xs text-[#1c1610]">
+              {status?.knowlarityLogPushUrl || "/api/webhooks/knowlarity"}
+            </p>
+            {status?.knowlarityMissing?.length ? (
+              <p className="mt-2 text-xs text-amber-800">
+                Add {status.knowlarityMissing.join(", ")} in the API env, then restart, before click-to-call will dial.
+              </p>
+            ) : null}
+          </div>
+        ) : null}
+        {!knowlarity ? (
         <div className="grid gap-4 border-t border-[#eadfcf]/80 bg-[#fbf8f3] px-6 py-5 pl-7 lg:grid-cols-[1fr_auto] lg:items-end lg:px-7 lg:pl-8">
           <div>
             <p className="text-xs leading-6 text-[#8a7b68]">
@@ -456,6 +500,7 @@ export default function TelephonyHub() {
             {savingExophone ? "Saving…" : "Save ExoPhone"}
           </button>
         </div>
+        ) : null}
       </section>
 
       {canCall ? (

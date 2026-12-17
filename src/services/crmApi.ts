@@ -864,6 +864,11 @@ export type TelephonyStatusDto = {
   amiConfigured: boolean;
   httpConfigured: boolean;
   exotelConfigured?: boolean;
+  knowlarityConfigured?: boolean;
+  knowlarityMissing?: string[];
+  knowlarityKNumber?: string | null;
+  knowlarityCallerId?: string | null;
+  knowlarityLogPushUrl?: string | null;
   clickToCallReady: boolean;
   webrtcReady: boolean;
   sipHost: string | null;
